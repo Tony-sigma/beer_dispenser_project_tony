@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=800, height=480, user-scalable=no">
+  <title>Beer dispenser</title>
+  <link rel="stylesheet" href="css/kiosk.css">
+</head>
+<body>
+  <!-- PLACEHOLDER SCREEN. The real screens are not designed yet; this only
+       proves the flow works end to end. Replace this markup, css/kiosk.css
+       and js/app.js. Keep js/backend.js. -->
+  <main id="screen">
+    <header>
+      <span id="state-name">connecting…</span>
+      <span id="timeout"></span>
+    </header>
+    <section id="message"></section>
+    <section id="sizes"></section>
+    <footer>
+      <span id="notice"></span>
+      <button id="cancel" hidden>Cancel</button>
+    </footer>
+  </main>
+  <script src="js/backend.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+# Beer dispenser pay-flow test: all settings live in this one file.
+#
+# To change settings on one machine only (e.g. the Pi), create a file called
+# config.local.toml next to this one and put just the values you want to
+# override in it. It is ignored by git and never overwritten by deploy.sh.
+
+[server]
+host = "127.0.0.1"   # use "0.0.0.0" to reach /admin from another machine on the LAN
+port = 8000
+
+[nfc]
+mode = "mock"            # "mock" = simulated reader, "real" = hardware reader
+driver = "pcsc"          # used when mode = "real": "pcsc" | "pn532" | "rc522"
+poll_interval_s = 0.2    # how often the real reader is polled
+removal_misses = 3       # empty polls in a row before the card counts as removed
+
+[nfc.pcsc]               # USB readers that speak PC/SC, e.g. ACR122U
+reader_name = ""         # part of the reader name; "" = first reader found
+
+[nfc.pn532]              # PN532 breakout boards
+interface = "spi"        # "spi" | "i2c" | "uart"
+cs_pin = "D5"            # SPI chip-select GPIO (Blinka board pin name)
+uart_port = "/dev/serial0"
+
+[nfc.rc522]              # MFRC522 / RC522 on SPI0, default wiring of the mfrc522 library
+
+[session]
+timeout_s = 30               # no action for this long after a tap ends the session
+end_on_card_removal = true   # false = "tap and go": the card may be taken away
+unknown_card_display_s = 5   # how long the "unknown card" state stays up
+done_display_s = 5           # how long the "done" state stays up after a pour
+
+[pour]
+ml_per_second = 100          # speed of the simulated pour
+
+[currency]
+symbol = "€"
+code = "EUR"
+
+# Prices are whole cents, so there is never any floating-point money.
+[[pour_sizes]]
+id = "small"
+label = "Small"
+volume_ml = 200
+price_cents = 250
+
+[[pour_sizes]]
+id = "medium"
+label = "Medium"
+volume_ml = 330
+price_cents = 380
+
+[[pour_sizes]]
+id = "large"
+label = "Large"
+volume_ml = 500
+price_cents = 550
+
+[database]
+path = "data/dispenser.db"   # relative to the project root
+
+[admin]
+enabled = true               # /admin page and /api/admin/* (no login: test use only)
+
+[mock]
+seed_demo_cards = true       # on first start in mock mode, create two demo cards

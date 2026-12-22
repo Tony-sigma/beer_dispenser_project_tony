@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8
+# Test client transport for FastAPI/Starlette (newer Starlette prefers httpx2).
+httpx>=0.27
+httpx2>=2

@@ -1,0 +1,16 @@
+# Template. pi-setup.sh fills in @USER@ and @APP_DIR@ and installs it to
+# /etc/systemd/system/beer-dispenser.service
+[Unit]
+Description=Beer dispenser back end
+After=network.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@APP_DIR@/backend
+ExecStart=@APP_DIR@/.venv/bin/python -m app
+Restart=always
+RestartSec=2
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

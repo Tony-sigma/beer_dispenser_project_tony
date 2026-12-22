@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beer dispenser test bench</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px; background: #f3f3f1; color: #222; font: 15px/1.4 system-ui, sans-serif; }
+    h1 { font-size: 20px; margin: 0 0 16px; }
+    h2 { font-size: 15px; margin: 0 0 10px; }
+    .layout { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+    .kiosk { flex: none; }
+    .kiosk iframe { display: block; width: 800px; height: 480px; border: 0; background: #111; }
+    .kiosk p { margin: 6px 0 0; color: #666; font-size: 13px; }
+    .panels { flex: 1 1 420px; display: grid; gap: 16px; min-width: 360px; }
+    .panel { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 14px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+    button { font: inherit; padding: 6px 12px; border: 1px solid #999; border-radius: 6px; background: #fafafa; cursor: pointer; }
+    button:hover { background: #eee; }
+    input { font: inherit; padding: 6px 8px; border: 1px solid #bbb; border-radius: 6px; }
+    input.uid { width: 150px; font-family: ui-monospace, monospace; }
+    input.amount { width: 90px; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; }
+    th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #eee; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    code { font-family: ui-monospace, monospace; }
+    #status { min-height: 1.4em; color: #a33; }
+    #status.ok { color: #2a7a3b; }
+    .muted { color: #777; }
+  </style>
+</head>
+<body>
+  <h1>Beer dispenser test bench <span class="muted" id="mode"></span></h1>
+  <div class="layout">
+    <div class="kiosk">
+      <iframe src="/" title="Kiosk screen, 800 by 480"></iframe>
+      <p>The kiosk screen exactly as on the 800×480 display.</p>
+    </div>
+
+    <div class="panels">
+      <div class="panel" id="mock-panel" hidden>
+        <h2>Simulated NFC reader</h2>
+        <div class="row" id="tap-buttons"></div>
+        <div class="row">
+          <input class="uid" id="tap-uid" placeholder="any UID" value="DEADBEEF">
+          <button id="tap-custom">Tap this UID</button>
+          <button id="remove">Remove card</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Register a card</h2>
+        <div class="row">
+          <input class="uid" id="reg-uid" placeholder="UID (hex)">
+          <input id="reg-name" placeholder="Name" size="14">
+          <input class="amount" id="reg-balance" placeholder="Balance" inputmode="decimal">
+          <button id="register">Register</button>
+        </div>
+        <div class="muted">Last card seen by the reader:
+          <code id="last-seen">none</code>
+          <button id="use-last" hidden>Use</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Users</h2>
+        <div id="status"></div>
+        <table>
+          <thead><tr><th>Name</th><th>Card UID</th><th class="num">Balance</th><th>Add balance</th></tr></thead>
+          <tbody id="users"></tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <h2>Latest transactions</h2>
+        <table>
+          <thead><tr><th>Time</th><th>User</th><th>Type</th><th class="num">Amount</th><th class="num">Balance after</th></tr></thead>
+          <tbody id="transactions"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <script src="js/backend.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>
