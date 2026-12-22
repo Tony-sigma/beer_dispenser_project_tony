@@ -1,6 +1,8 @@
 """The pay flow as one small state machine. It is the single source of truth.
 
     idle --tap known card--> ready --pour paid--> pouring --> done --> idle
+                               ^                                |
+                               +------- "add another" ----------+
     idle --tap unknown card--> unknown_card --> idle
 
 Everything here runs on the asyncio event-loop thread and no state change
@@ -28,7 +30,7 @@ READY = "ready"
 POURING = "pouring"
 DONE = "done"
 
-POUR_TICK_S = 0.2
+POUR_TICK_S = 0.1
 
 
 class FlowError(Exception):
@@ -119,34 +121,44 @@ class Dispenser:
 
     # -- requests from the front end ----------------------------------------
 
-    def request_pour(self, session_id: str, size_id: str) -> dict:
+    def request_pour(self, session_id: str, beer_id: str, size_id: str) -> dict:
         """Check the balance, deduct, record the transaction and start the pour."""
         self._require_session(session_id)
+        beer = self.cfg.beer_by_id(beer_id)
+        if beer is None:
+            raise FlowError("unknown_beer", f"No beer {beer_id!r}.", 404)
         size = self.cfg.size_by_id(size_id)
         if size is None:
-            raise FlowError("unknown_size", f"No pour size {size_id!r}.", 404)
+            raise FlowError("unknown_size", f"No glass size {size_id!r}.", 404)
+        price = beer.prices_cents[size.id]  # from the config, never from the request
 
         try:
-            txn = self.db.charge(self.user_id, self.card_uid, size.price_cents, size.id, size.volume_ml)
+            txn = self.db.charge(self.user_id, self.card_uid, price, beer.id, size.id, size.volume_ml)
         except InsufficientBalance as e:
-            self._arm_session_timeout()  # the user may pick a cheaper size
+            self._arm_session_timeout()  # the user may pick something cheaper
             detail = {
+                "beer_id": beer.id,
                 "size_id": size.id,
-                "price_cents": size.price_cents,
+                "price_cents": price,
                 "balance_cents": e.balance_cents,
             }
             self._publish("insufficient_balance", **detail)
             raise FlowError("insufficient_balance", "Not enough balance.", 402, **detail) from None
 
-        log.info("pour %s paid: txn %s, balance now %s", size.id, txn["id"], txn["balance_after_cents"])
+        log.info(
+            "pour %s/%s paid: txn %s, balance now %s",
+            beer.id, size.id, txn["id"], txn["balance_after_cents"],
+        )
         self._disarm()
         self.state = POURING
         self.pour = {
             "transaction_id": txn["id"],
+            "beer_id": beer.id,
+            "beer_name": beer.name,
             "size_id": size.id,
-            "label": size.label,
+            "size_label": size.label,
             "volume_ml": size.volume_ml,
-            "price_cents": size.price_cents,
+            "price_cents": price,
             "poured_ml": 0,
         }
         self._pour_task = asyncio.get_running_loop().create_task(self._simulate_pour(self.pour))
@@ -156,6 +168,18 @@ class Dispenser:
     def cancel(self, session_id: str) -> dict:
         self._require_session(session_id)
         self._to_idle("session_cancelled")
+        return self.snapshot()
+
+    def continue_session(self, session_id: str) -> dict:
+        """'Add another' on the end screen: back to the beer list, same session."""
+        if self.state != DONE or session_id != self.session_id:
+            raise FlowError("no_active_session", "No active session. Tap your card.", 409)
+        if not self._can_continue():
+            raise FlowError("card_removed", "The card is no longer on the reader.", 409)
+        self.state = READY
+        self.pour = None
+        self._arm_session_timeout()
+        self._publish("session_continued")
         return self.snapshot()
 
     def activity(self) -> None:
@@ -191,18 +215,31 @@ class Dispenser:
             "card_present": self.present_uid is not None,
             "card_uid": self.card_uid,
             "user": {"name": user["name"], "balance_cents": balance} if user else None,
-            "pour_sizes": [
+            "beers": [
                 {
-                    "id": s.id,
-                    "label": s.label,
-                    "volume_ml": s.volume_ml,
-                    "price_cents": s.price_cents,
-                    # Decided here, not in the browser. request_pour re-checks anyway.
-                    "affordable": balance is not None and balance >= s.price_cents,
+                    "id": b.id,
+                    "name": b.name,
+                    "style": b.style,
+                    "description": b.description,
+                    "color": b.color,
+                    "foam_color": b.foam_color,
+                    "image": b.image,
+                    "sizes": [
+                        {
+                            "id": s.id,
+                            "label": s.label,
+                            "volume_ml": s.volume_ml,
+                            "price_cents": b.prices_cents[s.id],
+                            # Decided here, not in the browser. request_pour re-checks anyway.
+                            "affordable": balance is not None and balance >= b.prices_cents[s.id],
+                        }
+                        for s in self.cfg.sizes
+                    ],
                 }
-                for s in self.cfg.pour_sizes
+                for b in self.cfg.beers
             ],
             "pour": dict(self.pour) if self.pour else None,
+            "can_continue": self.state == DONE and self._can_continue(),
             "timeout": timeout,
             "currency": {"symbol": self.cfg.currency_symbol, "code": self.cfg.currency_code},
         }
@@ -218,6 +255,9 @@ class Dispenser:
 
     def _publish(self, event: str | None, **detail: Any) -> None:
         self.hub.publish(self.message(event, **detail))
+
+    def _can_continue(self) -> bool:
+        return self.present_uid == self.card_uid or not self.cfg.end_on_card_removal
 
     def _require_session(self, session_id: str) -> None:
         if self.state != READY or session_id != self.session_id:
@@ -254,12 +294,12 @@ class Dispenser:
             self._timer = None
 
     async def _simulate_pour(self, pour: dict) -> None:
-        """Stand-in for the real valve: fill up at pour.ml_per_second."""
+        """Stand-in for the real valve: fill the glass over pour.duration_s."""
         started = time.monotonic()
         while pour["poured_ml"] < pour["volume_ml"]:
             await asyncio.sleep(POUR_TICK_S)
-            elapsed = time.monotonic() - started
-            pour["poured_ml"] = min(pour["volume_ml"], round(elapsed * self.cfg.pour_ml_per_second))
+            fraction = (time.monotonic() - started) / self.cfg.pour_duration_s
+            pour["poured_ml"] = min(pour["volume_ml"], round(fraction * pour["volume_ml"]))
             if pour["poured_ml"] < pour["volume_ml"]:
                 self._publish(None)
         self.state = DONE

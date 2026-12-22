@@ -4,20 +4,26 @@
 //   Backend.onState((state, event) => { ... })   every state push; `event` is
 //                                                {name, ...} or null
 //   Backend.onConnection(online => { ... })      WebSocket up / down
-//   Backend.pour(sizeId), Backend.cancel()       -> {ok, status, data}
+//   Backend.pour(beerId, sizeId)                 pay and pour
+//   Backend.continueSession()                    "add another" on the end screen
+//   Backend.cancel()                             end the session
+//       -> all three resolve to {ok, status, data}
 //   Backend.activity()                           restart the inactivity timeout
 //
 // State shape (see backend/app/dispenser.py, snapshot()):
 //   state: "idle" | "unknown_card" | "ready" | "pouring" | "done"
 //   user: {name, balance_cents} | null
-//   pour_sizes: [{id, label, volume_ml, price_cents, affordable}]
-//   pour: {size_id, label, volume_ml, price_cents, poured_ml} | null
+//   beers: [{id, name, style, description, color, foam_color, image,
+//            sizes: [{id, label, volume_ml, price_cents, affordable}]}]
+//   pour: {beer_id, beer_name, size_id, size_label, volume_ml, price_cents,
+//          poured_ml} | null
+//   can_continue: true on the end screen while "add another" is allowed
 //   timeout: {remaining_s, total_s} | null
 //   card_present, card_uid, session_id, mode, currency: {symbol, code}
 //
 // Event names: card_tapped, unknown_card, card_removed, card_ignored,
-//   insufficient_balance, pour_started, pour_complete, session_timeout,
-//   session_cancelled, session_ended.
+//   insufficient_balance, pour_started, pour_complete, session_continued,
+//   session_timeout, session_cancelled, session_ended.
 
 const Backend = (() => {
   const stateListeners = new Set();
@@ -61,15 +67,14 @@ const Backend = (() => {
     get state() { return state; },
     onState(fn) { stateListeners.add(fn); if (state) fn(state, null); },
     onConnection(fn) { connectionListeners.add(fn); },
-    pour(sizeId) { return post("/api/pour", { session_id: state && state.session_id, size_id: sizeId }); },
+    pour(beerId, sizeId) {
+      return post("/api/pour", { session_id: state && state.session_id, beer_id: beerId, size_id: sizeId });
+    },
+    continueSession() { return post("/api/session/continue", { session_id: state && state.session_id }); },
     cancel() { return post("/api/session/cancel", { session_id: state && state.session_id }); },
     activity() {
       if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "activity" }));
     },
     post,
-    formatMoney(cents) {
-      const symbol = state ? state.currency.symbol : "";
-      return `${symbol}${(cents / 100).toFixed(2)}`;
-    },
   };
 })();

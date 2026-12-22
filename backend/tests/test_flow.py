@@ -5,7 +5,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Config, PourSize
+from app.config import Beer, Config, GlassSize
 from app.main import create_app
 
 ALICE = "04A1B2C3"  # seeded with 20.00
@@ -14,15 +14,16 @@ BOB = "04D4E5F6"    # seeded with 3.00
 
 def make_config(tmp_path, **overrides) -> Config:
     cfg = Config(
-        pour_sizes=[
-            PourSize("small", "Small", 200, 250),
-            PourSize("large", "Large", 500, 550),
+        sizes=[GlassSize("small", "Pequeña", 250), GlassSize("large", "Grande", 500)],
+        beers=[
+            Beer("rubia", "Rubia", {"small": 250, "large": 550}),
+            Beer("negra", "Negra", {"small": 320, "large": 580}),
         ],
         db_path=tmp_path / "test.db",
         session_timeout_s=5,
         unknown_card_display_s=0.3,
         done_display_s=0.3,
-        pour_ml_per_second=2000,  # a pour takes a fraction of a second
+        pour_duration_s=0.25,
     )
     for key, value in overrides.items():
         setattr(cfg, key, value)
@@ -38,6 +39,12 @@ def client(tmp_path):
 
 def state(client):
     return client.get("/api/state").json()
+
+
+def pour(client, session_id, size_id, beer_id="rubia"):
+    return client.post(
+        "/api/pour", json={"session_id": session_id, "beer_id": beer_id, "size_id": size_id}
+    )
 
 
 def tap(client, uid):
@@ -65,46 +72,55 @@ def test_starts_idle(client):
     s = state(client)
     assert s["state"] == "idle"
     assert s["user"] is None and s["session_id"] is None
-    assert [p["id"] for p in s["pour_sizes"]] == ["small", "large"]
+    assert [b["id"] for b in s["beers"]] == ["rubia", "negra"]
+    assert [z["id"] for z in s["beers"][0]["sizes"]] == ["small", "large"]
 
 
 def test_tap_shows_balance_and_affordable_sizes(client):
     s = tap(client, BOB)
     assert s["state"] == "ready"
     assert s["user"] == {"name": "Bob", "balance_cents": 300}
-    assert {p["id"]: p["affordable"] for p in s["pour_sizes"]} == {"small": True, "large": False}
+    affordable = {(b["id"], z["id"]): z["affordable"] for b in s["beers"] for z in b["sizes"]}
+    assert affordable == {
+        ("rubia", "small"): True,
+        ("rubia", "large"): False,
+        ("negra", "small"): False,
+        ("negra", "large"): False,
+    }
     assert s["timeout"]["total_s"] == 5
 
 
 def test_happy_path_deducts_records_and_pours(client):
     s = tap(client, ALICE)
-    r = client.post("/api/pour", json={"session_id": s["session_id"], "size_id": "large"})
+    r = pour(client, s["session_id"], "large")
     assert r.status_code == 200
     s = r.json()
     assert s["state"] == "pouring"
     assert s["user"]["balance_cents"] == 2000 - 550
-    assert s["pour"]["volume_ml"] == 500
+    assert (s["pour"]["beer_name"], s["pour"]["volume_ml"]) == ("Rubia", 500)
 
     s = wait_for(client, "done")
     assert s["pour"]["poured_ml"] == 500
+    assert s["can_continue"] is True
     wait_for(client, "idle")
 
     txn = client.get("/api/admin/overview").json()["transactions"][0]
     assert (txn["kind"], txn["amount_cents"], txn["balance_after_cents"]) == ("pour", -550, 1450)
-    assert (txn["size_id"], txn["volume_ml"], txn["card_uid"]) == ("large", 500, ALICE)
+    assert (txn["beer_id"], txn["size_id"], txn["volume_ml"]) == ("rubia", "large", 500)
+    assert txn["card_uid"] == ALICE
 
 
 def test_unknown_card_then_back_to_idle(client):
     s = tap(client, "DEADBEEF")
     assert s["state"] == "unknown_card"
     assert s["card_uid"] == "DEADBEEF" and s["user"] is None
-    assert client.post("/api/pour", json={"session_id": "x", "size_id": "small"}).status_code == 409
+    assert pour(client, "x", "small").status_code == 409
     wait_for(client, "idle")
 
 
 def test_insufficient_balance_keeps_session_and_charges_nothing(client):
     s = tap(client, BOB)
-    r = client.post("/api/pour", json={"session_id": s["session_id"], "size_id": "large"})
+    r = pour(client, s["session_id"], "large")
     assert r.status_code == 402
     body = r.json()
     assert body["error"] == "insufficient_balance"
@@ -113,7 +129,7 @@ def test_insufficient_balance_keeps_session_and_charges_nothing(client):
     assert balance_of(client, BOB) == 300
 
     # The session is still usable for something the user can afford.
-    r = client.post("/api/pour", json={"session_id": s["session_id"], "size_id": "small"})
+    r = pour(client, s["session_id"], "small")
     assert r.status_code == 200
     assert balance_of(client, BOB) == 50
 
@@ -122,7 +138,7 @@ def test_balance_cannot_go_negative_over_several_pours(client):
     codes = []
     for _ in range(3):  # 3.00 buys one small (2.50); the remaining 0.50 buys nothing
         s = tap(client, BOB)
-        r = client.post("/api/pour", json={"session_id": s["session_id"], "size_id": "small"})
+        r = pour(client, s["session_id"], "small")
         codes.append(r.status_code)
         if r.status_code == 200:
             wait_for(client, "idle")
@@ -134,14 +150,14 @@ def test_card_removed_ends_session(client):
     s = tap(client, ALICE)
     client.post("/api/mock/remove")
     assert state(client)["state"] == "idle"
-    r = client.post("/api/pour", json={"session_id": s["session_id"], "size_id": "small"})
+    r = pour(client, s["session_id"], "small")
     assert r.status_code == 409 and r.json()["error"] == "no_active_session"
     assert balance_of(client, ALICE) == 2000
 
 
 def test_card_removed_during_pour_does_not_stop_it(client):
     s = tap(client, ALICE)
-    client.post("/api/pour", json={"session_id": s["session_id"], "size_id": "small"})
+    pour(client, s["session_id"], "small")
     client.post("/api/mock/remove")
     assert state(client)["state"] in ("pouring", "done")
     wait_for(client, "idle")
@@ -160,7 +176,7 @@ def test_session_times_out(tmp_path):
     with TestClient(create_app(make_config(tmp_path, session_timeout_s=0.3))) as client:
         s = tap(client, ALICE)
         wait_for(client, "idle")
-        r = client.post("/api/pour", json={"session_id": s["session_id"], "size_id": "small"})
+        r = pour(client, s["session_id"], "small")
         assert r.status_code == 409
         assert balance_of(client, ALICE) == 2000
 
@@ -168,23 +184,69 @@ def test_session_times_out(tmp_path):
 def test_stale_session_id_cannot_spend_from_next_user(client):
     old = tap(client, ALICE)["session_id"]
     tap(client, BOB)  # Bob taps before Alice's stale screen sends its request
-    r = client.post("/api/pour", json={"session_id": old, "size_id": "small"})
+    r = pour(client, old, "small")
     assert r.status_code == 409
     assert balance_of(client, BOB) == 300 and balance_of(client, ALICE) == 2000
 
 
 def test_second_pour_request_while_pouring_is_refused(client):
     s = tap(client, ALICE)
-    body = {"session_id": s["session_id"], "size_id": "small"}
-    assert client.post("/api/pour", json=body).status_code == 200
-    assert client.post("/api/pour", json=body).status_code == 409
+    assert pour(client, s["session_id"], "small").status_code == 200
+    assert pour(client, s["session_id"], "small").status_code == 409
     assert balance_of(client, ALICE) == 2000 - 250
+
+
+def test_price_comes_from_the_beer_not_the_request(client):
+    s = tap(client, ALICE)
+    assert pour(client, s["session_id"], "small", beer_id="negra").status_code == 200
+    assert balance_of(client, ALICE) == 2000 - 320
+
+
+def test_add_another_returns_to_ready_in_the_same_session(client):
+    s = tap(client, ALICE)
+    sid = s["session_id"]
+    pour(client, sid, "small")
+    wait_for(client, "done")
+    r = client.post("/api/session/continue", json={"session_id": sid})
+    assert r.status_code == 200
+    s = r.json()
+    assert (s["state"], s["session_id"], s["pour"]) == ("ready", sid, None)
+    assert s["user"]["balance_cents"] == 2000 - 250
+
+    assert pour(client, sid, "small", beer_id="negra").status_code == 200
+    wait_for(client, "idle")
+    assert balance_of(client, ALICE) == 2000 - 250 - 320
+
+
+def test_add_another_refused_outside_done_and_after_card_removal(client):
+    s = tap(client, ALICE)
+    sid = s["session_id"]
+    assert client.post("/api/session/continue", json={"session_id": sid}).status_code == 409
+    pour(client, sid, "small")
+    client.post("/api/mock/remove")
+    s = wait_for(client, "done")
+    assert s["can_continue"] is False
+    r = client.post("/api/session/continue", json={"session_id": sid})
+    assert r.status_code == 409 and r.json()["error"] == "card_removed"
+    assert client.post("/api/session/continue", json={"session_id": "stale"}).status_code == 409
+
+
+def test_end_screen_returns_to_idle_when_nothing_is_pressed(client):
+    s = tap(client, ALICE)
+    pour(client, s["session_id"], "small")
+    s = wait_for(client, "done")
+    assert s["timeout"]["total_s"] == 0.3
+    s = wait_for(client, "idle")
+    assert s["session_id"] is None and s["pour"] is None
 
 
 def test_cancel_and_unknown_size(client):
     s = tap(client, ALICE)
-    r = client.post("/api/pour", json={"session_id": s["session_id"], "size_id": "bucket"})
-    assert r.status_code == 404
+    r = pour(client, s["session_id"], "bucket")
+    assert r.status_code == 404 and r.json()["error"] == "unknown_size"
+    r = pour(client, s["session_id"], "small", beer_id="agua")
+    assert r.status_code == 404 and r.json()["error"] == "unknown_beer"
+    assert balance_of(client, ALICE) == 2000
     r = client.post("/api/session/cancel", json={"session_id": s["session_id"]})
     assert r.status_code == 200 and r.json()["state"] == "idle"
 
@@ -211,7 +273,7 @@ def test_websocket_pushes_state_and_events(client):
         msg = ws.receive_json()
         assert msg["event"]["name"] == "card_tapped" and msg["state"]["user"]["name"] == "Alice"
 
-        client.post("/api/pour", json={"session_id": msg["state"]["session_id"], "size_id": "small"})
+        pour(client, msg["state"]["session_id"], "small")
         names = []
         while "session_ended" not in names:
             msg = ws.receive_json()

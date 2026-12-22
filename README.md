@@ -1,8 +1,9 @@
 # Beer dispenser: NFC pay-flow test
 
 A test of the touchscreen payment flow for a self-service beer dispenser:
-tap an NFC card, see the balance, pick a pour size, pay, pour. There is no
-valve hardware in this test; the pour is simulated.
+tap an NFC card, see the balance, pick a beer and a glass size, pay, pour.
+There is no valve hardware in this test; the pour is simulated. The screens
+are in Spanish.
 
 - **Back end:** Python (FastAPI) with SQLite. Owns all pay logic.
 - **Front end:** one plain HTML/CSS/JS page for an 800x480 touchscreen, shown
@@ -10,8 +11,22 @@ valve hardware in this test; the pour is simulated.
 - **Mock mode (default):** a simulated NFC reader, so everything runs on a
   laptop without hardware.
 
-> The kiosk screen in `frontend/` is a bare **placeholder** that only proves
-> the flow works. The real screens are not designed yet.
+## The screens
+
+1. **Inicio:** the logo and a "Siguiente" button.
+2. **Inserta tu tarjeta:** waits for the card (falls back to the logo after
+   20 s). A card tapped on the logo screen also starts a session directly.
+3. **Elige tu cerveza:** the balance and the beers.
+4. **Beer detail:** picture of the beer, glass sizes with prices, and a big
+   "Servir" button.
+5. **Sirviendo:** the glass fills for about 2 seconds.
+6. **¡Disfruta!:** the beer and millilitres, plus "¿Añadir otra?". Pressing it
+   returns to the beer list in the same session; after 10 s without a touch
+   the kiosk returns to the logo.
+
+Also: "Tarjeta no reconocida" for an unregistered card, glass sizes the
+balance does not cover are greyed out with "Saldo insuficiente", and a short
+message appears when the card is removed or the session times out.
 
 ## Run it on your Mac
 
@@ -26,13 +41,15 @@ screen at its real 800x480 size on the left, and on the right buttons to tap
 a simulated card, register cards and add balance.
 
 Two demo cards are created on first start: Alice (20.00) and Bob (3.00, enough
-for a small pour only).
+for the two cheapest glasses only).
 
 | Try this | What should happen |
 | --- | --- |
-| Tap Alice's card, pick a size | Balance is deducted, pour fills up, "done", back to idle |
-| Tap this UID (`DEADBEEF`) | "Unknown card" for a few seconds |
-| Tap Bob's card, pick Large | "Not enough balance", session stays open |
+| Tap Alice's card, pick a beer and a glass, Servir | Balance is deducted, the glass fills, "¡Disfruta!" |
+| Press "¿Añadir otra?" | Back to the beer list with the new balance |
+| Leave the end screen alone | Back to the logo after 10 s |
+| Tap this UID (`DEADBEEF`) | "Tarjeta no reconocida" for a few seconds |
+| Tap Bob's card, open a beer | Glasses he cannot afford are greyed out |
 | Tap a card, then Remove card | Session ends |
 | Tap a card and wait 30 s | Session times out |
 
@@ -61,10 +78,14 @@ backend/
     nfc/                 mock reader + real reader drivers
   tests/
 frontend/
-  index.html             kiosk screen (placeholder)
-  js/backend.js          WebSocket/API client: keep this when designing screens
-  js/app.js, css/        placeholder rendering
-  admin.html, js/admin.js   test bench
+  index.html             the kiosk screens (Spanish)
+  css/kiosk.css          their styling
+  js/app.js              which screen to show, button handlers, Spanish texts
+  js/backend.js          WebSocket/API client
+  js/glass.js            the drawn beer glass and its fill animation
+  img/logo.png           the logo
+  fonts/                 Anton, the headline font (SIL Open Font License)
+  admin.html, js/admin.js   test bench (English, for testing only)
 deploy/                  scripts to install on the Pi
 data/dispenser.db        the database (created on first start, not in git)
 ```
@@ -76,14 +97,21 @@ The back end holds one state and pushes it to the page over a WebSocket
 
 ```
 idle --tap known card--> ready --pour paid--> pouring --> done --> idle
+                           ^                                |
+                           +------- "add another" ----------+
 idle --tap unknown card--> unknown_card --> idle
 ```
 
-- **Money never leaves the back end.** The page sends "pour size X"; the back
-  end checks the balance, deducts and records the transaction in one database
-  transaction, then starts the pour. The balance cannot go below zero.
-- The page is told which sizes are affordable so it can show that, but the
-  back end checks again on every pour request.
+- **Money never leaves the back end.** The page sends "this beer, this glass";
+  the back end looks up the price, checks the balance, deducts and records the
+  transaction in one database transaction, then starts the pour. The balance
+  cannot go below zero.
+- The page is told which glasses are affordable so it can grey out the rest,
+  but the back end checks again on every pour request.
+- The logo and "insert card" screens, and moving between the beer list and a
+  beer's detail, are plain navigation in the page. They involve no money.
+- "Add another" needs the card to still be on the reader (unless
+  `end_on_card_removal = false`).
 - Each tap starts a session with a fresh id that the pour request must carry,
   so a stale screen cannot spend from the next person's card.
 - Payment happens before the pour. Once paid, removing the card does not stop
@@ -96,7 +124,8 @@ idle --tap unknown card--> unknown_card --> idle
 | --- | --- |
 | `GET /api/state` | current state |
 | `WS /ws` | `{type: "state", event, state}` on every change; send `{"type": "activity"}` to restart the session timeout |
-| `POST /api/pour` `{session_id, size_id}` | pay and pour. `402` insufficient balance, `409` no active session, `404` unknown size |
+| `POST /api/pour` `{session_id, beer_id, size_id}` | pay and pour. `402` insufficient balance, `409` no active session, `404` unknown beer or size |
+| `POST /api/session/continue` `{session_id}` | "add another" on the end screen |
 | `POST /api/session/cancel` `{session_id}` | end the session |
 | `POST /api/mock/tap` `{uid}`, `POST /api/mock/remove` | simulated reader (mock mode only) |
 | `GET /api/admin/overview`, `POST /api/admin/cards`, `POST /api/admin/topup` | test admin |
@@ -124,8 +153,19 @@ for a public network. Turn them off with `[admin] enabled = false`.
 
 ## Settings
 
-Everything is in `config.toml`: pour sizes and prices (in whole cents),
-currency, session timeout, pour speed, reader settings.
+Everything is in `config.toml`:
+
+- `[[beers]]`: name, style, description, glass colour, and a price per glass
+  size in whole cents. To show a photo instead of the drawn glass, put the
+  file in `frontend/img/` and set `image = "img/your-file.png"`.
+- `[[sizes]]`: the glass sizes (250, 330 and 500 ml).
+- `[session]`: inactivity timeout (30 s) and how long the end screen waits
+  (`done_display_s`, 10 s).
+- `[pour] duration_s`: length of the simulated pour (2 s).
+- Currency and NFC reader settings.
+
+To change the logo, replace `frontend/img/logo.png`. The Spanish texts are in
+`frontend/index.html` and at the top of `frontend/js/app.js`.
 
 To change settings on one machine only, create `config.local.toml` next to it
 with just the values that differ. It is not in git and `deploy.sh` never

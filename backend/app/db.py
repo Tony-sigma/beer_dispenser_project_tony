@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     kind                TEXT    NOT NULL CHECK (kind IN ('topup', 'pour')),
     amount_cents        INTEGER NOT NULL,   -- signed: +topup, -pour
     balance_after_cents INTEGER NOT NULL,
+    beer_id             TEXT,
     size_id             TEXT,
     volume_ml           INTEGER,
     created_at          TEXT    NOT NULL
@@ -41,7 +42,7 @@ CREATE INDEX IF NOT EXISTS idx_transactions_user ON transactions(user_id);
 
 DEMO_CARDS = [
     ("04A1B2C3", "Alice", 2000),  # plenty of balance
-    ("04D4E5F6", "Bob", 300),     # enough for a small pour only
+    ("04D4E5F6", "Bob", 300),     # enough for the cheapest glasses only
 ]
 
 
@@ -84,6 +85,10 @@ class Database:
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.execute("PRAGMA busy_timeout = 3000")
         self.conn.executescript(SCHEMA)
+        # Databases created before beers existed lack this column.
+        columns = {r["name"] for r in self.conn.execute("PRAGMA table_info(transactions)")}
+        if "beer_id" not in columns:
+            self.conn.execute("ALTER TABLE transactions ADD COLUMN beer_id TEXT")
 
     def close(self) -> None:
         self.conn.close()
@@ -134,14 +139,16 @@ class Database:
 
     # -- writes ------------------------------------------------------------
 
-    def _insert_txn(self, user_id, card_uid, kind, amount_cents, size_id=None, volume_ml=None) -> dict:
+    def _insert_txn(
+        self, user_id, card_uid, kind, amount_cents, beer_id=None, size_id=None, volume_ml=None
+    ) -> dict:
         balance = self.conn.execute(
             "SELECT balance_cents FROM users WHERE id = ?", (user_id,)
         ).fetchone()["balance_cents"]
         cur = self.conn.execute(
             "INSERT INTO transactions (user_id, card_uid, kind, amount_cents, balance_after_cents,"
-            " size_id, volume_ml, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (user_id, card_uid, kind, amount_cents, balance, size_id, volume_ml, _now()),
+            " beer_id, size_id, volume_ml, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (user_id, card_uid, kind, amount_cents, balance, beer_id, size_id, volume_ml, _now()),
         )
         return {
             "id": cur.lastrowid,
@@ -150,6 +157,7 @@ class Database:
             "kind": kind,
             "amount_cents": amount_cents,
             "balance_after_cents": balance,
+            "beer_id": beer_id,
             "size_id": size_id,
             "volume_ml": volume_ml,
         }
@@ -186,7 +194,9 @@ class Database:
             )
             return self._insert_txn(user["id"], uid, "topup", amount_cents)
 
-    def charge(self, user_id: int, card_uid: str, price_cents: int, size_id: str, volume_ml: int) -> dict:
+    def charge(
+        self, user_id: int, card_uid: str, price_cents: int, beer_id: str, size_id: str, volume_ml: int
+    ) -> dict:
         """Deduct a pour and record it, atomically. Raises InsufficientBalance."""
         with self._tx():
             cur = self.conn.execute(
@@ -197,7 +207,9 @@ class Database:
             if cur.rowcount != 1:
                 user = self.get_user(user_id)
                 raise InsufficientBalance(user["balance_cents"] if user else 0)
-            return self._insert_txn(user_id, card_uid, "pour", -price_cents, size_id, volume_ml)
+            return self._insert_txn(
+                user_id, card_uid, "pour", -price_cents, beer_id, size_id, volume_ml
+            )
 
     def seed_demo(self) -> None:
         for uid, name, balance in DEMO_CARDS:

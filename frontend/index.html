@@ -1,28 +1,104 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=800, height=480, user-scalable=no">
-  <title>Beer dispenser</title>
+  <title>Dispensador de cerveza</title>
   <link rel="stylesheet" href="css/kiosk.css">
 </head>
 <body>
-  <!-- PLACEHOLDER SCREEN. The real screens are not designed yet; this only
-       proves the flow works end to end. Replace this markup, css/kiosk.css
-       and js/app.js. Keep js/backend.js. -->
-  <main id="screen">
-    <header>
-      <span id="state-name">connecting…</span>
-      <span id="timeout"></span>
-    </header>
-    <section id="message"></section>
-    <section id="sizes"></section>
-    <footer>
-      <span id="notice"></span>
-      <button id="cancel" hidden>Cancel</button>
-    </footer>
+  <main id="app">
+
+    <!-- 1. Inicio: logo y botón -->
+    <section class="screen" id="screen-home">
+      <img class="home-logo" src="img/logo.png" alt="The Best Dispensing">
+      <button class="btn btn-primary btn-wide" id="home-next">Siguiente</button>
+    </section>
+
+    <!-- 2. Esperando la tarjeta -->
+    <section class="screen" id="screen-insert">
+      <button class="btn btn-ghost corner-back" id="insert-back">‹ Volver</button>
+      <svg class="card-art" viewBox="0 0 220 150" aria-hidden="true">
+        <g class="card-waves" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round">
+          <path d="M150 52 Q166 75 150 98"/>
+          <path d="M170 36 Q196 75 170 114"/>
+          <path d="M190 20 Q226 75 190 130"/>
+        </g>
+        <rect x="8" y="30" width="124" height="90" rx="12" fill="#fff" stroke="#1B1714" stroke-width="5"/>
+        <rect x="24" y="50" width="30" height="24" rx="5" fill="#D6A21E"/>
+        <rect x="24" y="92" width="64" height="8" rx="4" fill="#1B1714" opacity="0.25"/>
+      </svg>
+      <h1 id="insert-title">Inserta tu tarjeta</h1>
+      <p id="insert-text">Acércala al lector y déjala ahí mientras eliges.</p>
+    </section>
+
+    <!-- Tarjeta desconocida -->
+    <section class="screen" id="screen-unknown">
+      <svg class="card-art" viewBox="0 0 220 150" aria-hidden="true">
+        <rect x="48" y="30" width="124" height="90" rx="12" fill="#fff" stroke="#1B1714" stroke-width="5"/>
+        <path d="M92 57 L128 93 M128 57 L92 93" stroke="#A80314" stroke-width="10" stroke-linecap="round"/>
+      </svg>
+      <h1>Tarjeta no reconocida</h1>
+      <p>Pide ayuda al personal para registrarla.</p>
+      <p class="uid" id="unknown-uid"></p>
+    </section>
+
+    <!-- 3. Saldo y lista de cervezas -->
+    <section class="screen" id="screen-beers">
+      <header class="topbar">
+        <img class="topbar-logo" src="img/logo.png" alt="">
+        <div class="hello">Hola, <span class="js-name"></span></div>
+        <div class="balance"><span>Saldo</span><strong class="js-balance"></strong></div>
+        <button class="btn btn-ghost js-exit">Salir</button>
+      </header>
+      <h2 class="section-title">Elige tu cerveza</h2>
+      <div class="beer-grid" id="beer-grid"></div>
+    </section>
+
+    <!-- 4. Cerveza elegida: tamaño de vaso y servir -->
+    <section class="screen" id="screen-detail">
+      <header class="topbar">
+        <button class="btn btn-ghost" id="detail-back">‹ Cervezas</button>
+        <div class="hello"></div>
+        <div class="balance"><span>Saldo</span><strong class="js-balance"></strong></div>
+        <button class="btn btn-ghost js-exit">Salir</button>
+      </header>
+      <div class="detail">
+        <div class="detail-art" id="detail-art"></div>
+        <div class="detail-body">
+          <h1 id="detail-name"></h1>
+          <p class="detail-desc" id="detail-desc"></p>
+          <div class="label">Elige tu vaso</div>
+          <div class="size-row" id="size-row"></div>
+          <button class="btn btn-primary btn-pour" id="pour-button" disabled>Servir</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 y 6. Sirviendo y pantalla final -->
+    <section class="screen" id="screen-serve">
+      <div class="serve-art" id="serve-art"></div>
+      <div class="serve-body" id="serve-pouring">
+        <h1>Sirviendo…</h1>
+        <p class="serve-what js-serve-what"></p>
+        <p class="serve-ml"><span id="serve-ml">0</span> ml</p>
+      </div>
+      <div class="serve-body" id="serve-done" hidden>
+        <h1 class="enjoy">¡Disfruta!</h1>
+        <p class="serve-what js-serve-what"></p>
+        <p class="serve-paid" id="serve-paid"></p>
+        <button class="btn btn-primary btn-wide" id="another-button">¿Añadir otra?</button>
+        <p class="serve-hint" id="another-hint" hidden>Para pedir otra, vuelve a acercar tu tarjeta.</p>
+      </div>
+    </section>
+
+    <div class="timebar" id="timebar" hidden><div></div></div>
+    <div class="toast" id="toast" hidden></div>
+    <div class="offline" id="offline" hidden>Reconectando…</div>
   </main>
+
   <script src="js/backend.js"></script>
+  <script src="js/glass.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

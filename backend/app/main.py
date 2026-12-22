@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 
 class PourRequest(BaseModel):
     session_id: str
+    beer_id: str
     size_id: str
 
 
@@ -98,7 +99,11 @@ def create_app(cfg: Config | None = None) -> FastAPI:
 
     @app.post("/api/pour")
     async def pour(req: PourRequest):
-        return dispenser.request_pour(req.session_id, req.size_id)
+        return dispenser.request_pour(req.session_id, req.beer_id, req.size_id)
+
+    @app.post("/api/session/continue")
+    async def continue_session(req: SessionRequest):
+        return dispenser.continue_session(req.session_id)
 
     @app.post("/api/session/cancel")
     async def cancel(req: SessionRequest):

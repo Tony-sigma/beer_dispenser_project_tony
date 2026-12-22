@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(
                     f"{t['id']:>4}  {t['created_at']}  {t['user_name']:<20} {t['kind']:<6}"
                     f" {money(t['amount_cents']):>8}  -> {money(t['balance_after_cents']):>8}"
-                    f"  {t['size_id'] or ''}"
+                    f"  {t['beer_id'] or ''} {t['size_id'] or ''}"
                 )
     except CardExists:
         print(f"Card {args.uid} is already registered.", file=sys.stderr)

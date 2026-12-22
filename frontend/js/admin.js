@@ -83,7 +83,7 @@
     $("transactions").replaceChildren(...data.transactions.map((t) => {
       const tr = document.createElement("tr");
       const time = new Date(t.created_at).toLocaleTimeString();
-      const type = t.kind === "pour" ? `pour (${t.size_id}, ${t.volume_ml} ml)` : "top-up";
+      const type = t.kind === "pour" ? `pour (${t.beer_id || "?"}, ${t.volume_ml} ml)` : "top-up";
       tr.append(cell(time), cell(t.user_name), cell(type),
         cell(money(t.amount_cents), "num"), cell(money(t.balance_after_cents), "num"));
       return tr;

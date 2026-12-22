@@ -19,11 +19,22 @@ class ConfigError(ValueError):
 
 
 @dataclass(frozen=True)
-class PourSize:
+class GlassSize:
     id: str
     label: str
     volume_ml: int
-    price_cents: int
+
+
+@dataclass(frozen=True)
+class Beer:
+    id: str
+    name: str
+    prices_cents: dict[str, int]  # size id -> price
+    style: str = ""
+    description: str = ""
+    color: str = "#F2A900"
+    foam_color: str = "#FFF6DC"
+    image: str = ""
 
 
 @dataclass
@@ -40,14 +51,15 @@ class Config:
     session_timeout_s: float = 30
     end_on_card_removal: bool = True
     unknown_card_display_s: float = 5
-    done_display_s: float = 5
+    done_display_s: float = 10
 
-    pour_ml_per_second: float = 100
+    pour_duration_s: float = 2
 
     currency_symbol: str = "€"
     currency_code: str = "EUR"
 
-    pour_sizes: list[PourSize] = field(default_factory=list)
+    sizes: list[GlassSize] = field(default_factory=list)
+    beers: list[Beer] = field(default_factory=list)
 
     db_path: Path = PROJECT_ROOT / "data" / "dispenser.db"
     admin_enabled: bool = True
@@ -57,24 +69,37 @@ class Config:
     def mock(self) -> bool:
         return self.nfc_mode == "mock"
 
-    def size_by_id(self, size_id: str) -> PourSize | None:
-        return next((s for s in self.pour_sizes if s.id == size_id), None)
+    def size_by_id(self, size_id: str) -> GlassSize | None:
+        return next((s for s in self.sizes if s.id == size_id), None)
+
+    def beer_by_id(self, beer_id: str) -> Beer | None:
+        return next((b for b in self.beers if b.id == beer_id), None)
 
     def validate(self) -> None:
         if self.nfc_mode not in NFC_MODES:
             raise ConfigError(f"nfc.mode must be one of {NFC_MODES}, got {self.nfc_mode!r}")
         if self.nfc_mode == "real" and self.nfc_driver not in NFC_DRIVERS:
             raise ConfigError(f"nfc.driver must be one of {NFC_DRIVERS}, got {self.nfc_driver!r}")
-        if not self.pour_sizes:
-            raise ConfigError("at least one [[pour_sizes]] entry is required")
-        ids = [s.id for s in self.pour_sizes]
-        if len(set(ids)) != len(ids):
-            raise ConfigError("pour size ids must be unique")
-        for s in self.pour_sizes:
-            if s.volume_ml <= 0 or s.price_cents < 0:
-                raise ConfigError(f"pour size {s.id!r}: volume must be > 0 and price >= 0")
-        if self.pour_ml_per_second <= 0:
-            raise ConfigError("pour.ml_per_second must be > 0")
+        if not self.sizes:
+            raise ConfigError("at least one [[sizes]] entry is required")
+        if not self.beers:
+            raise ConfigError("at least one [[beers]] entry is required")
+        for kind, items in (("size", self.sizes), ("beer", self.beers)):
+            ids = [item.id for item in items]
+            if len(set(ids)) != len(ids):
+                raise ConfigError(f"{kind} ids must be unique")
+        for size in self.sizes:
+            if size.volume_ml <= 0:
+                raise ConfigError(f"size {size.id!r}: volume_ml must be > 0")
+        for beer in self.beers:
+            for size in self.sizes:
+                price = beer.prices_cents.get(size.id)
+                if not isinstance(price, int) or isinstance(price, bool) or price < 0:
+                    raise ConfigError(
+                        f"beer {beer.id!r}: prices_cents needs a whole number >= 0 for size {size.id!r}"
+                    )
+        if self.pour_duration_s <= 0:
+            raise ConfigError("pour.duration_s must be > 0")
 
 
 def _merge(base: dict, override: dict) -> dict:
@@ -83,7 +108,7 @@ def _merge(base: dict, override: dict) -> dict:
         if isinstance(value, dict) and isinstance(out.get(key), dict):
             out[key] = _merge(out[key], value)
         else:
-            out[key] = value  # lists (e.g. pour_sizes) are replaced as a whole
+            out[key] = value  # lists (sizes, beers) are replaced as a whole
     return out
 
 
@@ -113,16 +138,24 @@ def load_config(path: Path | None = None) -> Config:
 
     try:
         sizes = [
-            PourSize(
-                id=str(s["id"]),
-                label=str(s.get("label", s["id"])),
-                volume_ml=int(s["volume_ml"]),
-                price_cents=int(s["price_cents"]),
+            GlassSize(id=str(s["id"]), label=str(s.get("label", s["id"])), volume_ml=int(s["volume_ml"]))
+            for s in raw.get("sizes", [])
+        ]
+        beers = [
+            Beer(
+                id=str(b["id"]),
+                name=str(b.get("name", b["id"])),
+                prices_cents=dict(b["prices_cents"]),
+                style=str(b.get("style", "")),
+                description=str(b.get("description", "")),
+                color=str(b.get("color", Beer.color)),
+                foam_color=str(b.get("foam_color", Beer.foam_color)),
+                image=str(b.get("image", "")),
             )
-            for s in raw.get("pour_sizes", [])
+            for b in raw.get("beers", [])
         ]
     except KeyError as e:
-        raise ConfigError(f"[[pour_sizes]] entry is missing {e}") from None
+        raise ConfigError(f"a [[sizes]] or [[beers]] entry is missing {e}") from None
 
     cfg = Config(
         host=server.get("host", defaults.host),
@@ -138,10 +171,11 @@ def load_config(path: Path | None = None) -> Config:
             session.get("unknown_card_display_s", defaults.unknown_card_display_s)
         ),
         done_display_s=float(session.get("done_display_s", defaults.done_display_s)),
-        pour_ml_per_second=float(raw.get("pour", {}).get("ml_per_second", defaults.pour_ml_per_second)),
+        pour_duration_s=float(raw.get("pour", {}).get("duration_s", defaults.pour_duration_s)),
         currency_symbol=currency.get("symbol", defaults.currency_symbol),
         currency_code=currency.get("code", defaults.currency_code),
-        pour_sizes=sizes,
+        sizes=sizes,
+        beers=beers,
         db_path=db_path,
         admin_enabled=bool(raw.get("admin", {}).get("enabled", defaults.admin_enabled)),
         seed_demo_cards=bool(raw.get("mock", {}).get("seed_demo_cards", defaults.seed_demo_cards)),

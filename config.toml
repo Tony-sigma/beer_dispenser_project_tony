@@ -25,36 +25,67 @@ uart_port = "/dev/serial0"
 [nfc.rc522]              # MFRC522 / RC522 on SPI0, default wiring of the mfrc522 library
 
 [session]
-timeout_s = 30               # no action for this long after a tap ends the session
+timeout_s = 30               # no touch for this long after a tap ends the session
 end_on_card_removal = true   # false = "tap and go": the card may be taken away
-unknown_card_display_s = 5   # how long the "unknown card" state stays up
-done_display_s = 5           # how long the "done" state stays up after a pour
+unknown_card_display_s = 5   # how long the "unknown card" screen stays up
+done_display_s = 10          # how long the end screen waits for "add another"
 
 [pour]
-ml_per_second = 100          # speed of the simulated pour
+duration_s = 2               # length of the simulated pour, whatever the size
 
 [currency]
 symbol = "€"
 code = "EUR"
 
-# Prices are whole cents, so there is never any floating-point money.
-[[pour_sizes]]
+# Glass sizes offered for every beer.
+[[sizes]]
 id = "small"
-label = "Small"
-volume_ml = 200
-price_cents = 250
+label = "Pequeña"
+volume_ml = 250
 
-[[pour_sizes]]
+[[sizes]]
 id = "medium"
-label = "Medium"
+label = "Mediana"
 volume_ml = 330
-price_cents = 380
 
-[[pour_sizes]]
+[[sizes]]
 id = "large"
-label = "Large"
+label = "Grande"
 volume_ml = 500
-price_cents = 550
+
+# Beers. prices_cents needs one price per size id, in whole cents (no
+# floating-point money). color / foam_color tint the drawn glass. To show a
+# photo instead of the drawing, put the file in frontend/img/ and set e.g.
+# image = "img/rubia.png".
+[[beers]]
+id = "rubia"
+name = "Rubia"
+style = "Lager"
+description = "Ligera, dorada y muy refrescante."
+color = "#F2A900"
+foam_color = "#FFF6DC"
+image = ""
+prices_cents = { small = 250, medium = 320, large = 450 }
+
+[[beers]]
+id = "tostada"
+name = "Tostada"
+style = "Amber Ale"
+description = "Maltosa, con notas de caramelo."
+color = "#B4541A"
+foam_color = "#FBE9C8"
+image = ""
+prices_cents = { small = 300, medium = 380, large = 550 }
+
+[[beers]]
+id = "negra"
+name = "Negra"
+style = "Stout"
+description = "Intensa, con notas de café y cacao."
+color = "#2B1710"
+foam_color = "#E9CFA3"
+image = ""
+prices_cents = { small = 320, medium = 400, large = 580 }
 
 [database]
 path = "data/dispenser.db"   # relative to the project root

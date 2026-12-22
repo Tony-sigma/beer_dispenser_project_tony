@@ -1,4 +1,22 @@
-/* PLACEHOLDER styling for the 800x480 kiosk screen. Not the real design. */
+/* Kiosk screens for the 800x480 touchscreen. Colours come from the logo. */
+
+@font-face {
+  font-family: "Anton";
+  src: url("../fonts/anton-latin.woff2") format("woff2");
+  font-display: block;
+}
+
+:root {
+  --bg: #FAF6EF;
+  --card: #FFFFFF;
+  --ink: #1B1714;
+  --muted: #6F665C;
+  --line: #E4DACA;
+  --red: #A80314;
+  --red-dark: #74020D;
+  --gold: #D6A21E;
+  --display: "Anton", "Impact", "Arial Narrow", sans-serif;
+}
 
 * { box-sizing: border-box; }
 
@@ -7,60 +25,243 @@ html, body {
   width: 800px;
   height: 480px;
   overflow: hidden;
-  background: #111;
-  color: #eee;
-  font: 22px/1.3 system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font: 20px/1.3 system-ui, "Noto Sans", "DejaVu Sans", sans-serif;
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* The kiosk launcher opens /?kiosk=1: there is no mouse, so hide the pointer. */
 html.kiosk, html.kiosk * { cursor: none !important; }
 
-#screen {
-  width: 800px;
-  height: 480px;
-  padding: 16px 24px;
-  display: grid;
-  grid-template-rows: 36px 1fr 150px 64px;
-  gap: 8px;
+img { pointer-events: none; -webkit-user-drag: none; }
+h1, h2, p { margin: 0; }
+
+#app { position: relative; width: 800px; height: 480px; overflow: hidden; }
+
+.screen { position: absolute; inset: 0; display: none; }
+.screen.active { display: flex; }
+
+/* ---- Buttons ------------------------------------------------------------ */
+
+.btn {
+  font: 26px/1 var(--display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  min-height: 64px;
+  padding: 0 28px;
+}
+.btn:active { transform: translateY(2px); }
+
+.btn-primary {
+  color: #fff;
+  background: var(--red);
+  border-color: var(--red);
+  box-shadow: 0 5px 0 var(--red-dark);
+}
+.btn-primary:active { box-shadow: 0 3px 0 var(--red-dark); }
+.btn-primary:disabled {
+  color: #fff;
+  background: #C9C0B3;
+  border-color: #C9C0B3;
+  box-shadow: 0 5px 0 #B0A696;
+  transform: none;
 }
 
-header, footer {
-  display: flex;
-  justify-content: space-between;
+.btn-wide { width: 340px; min-height: 76px; font-size: 32px; }
+
+.btn-ghost {
+  font-size: 20px;
+  min-height: 48px;
+  padding: 0 18px;
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+/* ---- 1. Home ------------------------------------------------------------ */
+
+#screen-home { flex-direction: column; align-items: center; justify-content: center; gap: 18px; }
+/* The logo file has a white background; multiply lets the page colour through. */
+.home-logo { width: 310px; height: 310px; mix-blend-mode: multiply; }
+
+/* ---- 2. Insert card / unknown card -------------------------------------- */
+
+#screen-insert, #screen-unknown {
+  flex-direction: column;
   align-items: center;
-  color: #999;
-  font-size: 18px;
+  justify-content: center;
+  text-align: center;
+  padding: 0 60px;
 }
+#screen-insert h1, #screen-unknown h1 {
+  font: 56px/1.1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  margin: 18px 0 10px;
+}
+#screen-insert p, #screen-unknown p { font-size: 22px; color: var(--muted); }
+.corner-back { position: absolute; top: 16px; left: 16px; }
+.card-art { width: 220px; height: 150px; color: var(--red); }
+.card-waves path { animation: wave 1.6s ease-in-out infinite; opacity: 0.15; }
+.card-waves path:nth-child(2) { animation-delay: 0.25s; }
+.card-waves path:nth-child(3) { animation-delay: 0.5s; }
+@keyframes wave { 0%, 100% { opacity: 0.15; } 40% { opacity: 1; } }
+.uid { margin-top: 14px !important; font: 16px ui-monospace, "DejaVu Sans Mono", monospace !important; }
 
-#message {
+/* ---- Top bar of the session screens ------------------------------------- */
+
+.topbar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 68px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--card);
+  border-bottom: 2px solid var(--line);
+}
+.topbar-logo { width: 52px; height: 52px; }
+.hello {
+  flex: 1;
+  min-width: 0;
+  font-size: 22px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.balance { display: flex; align-items: baseline; gap: 10px; padding-right: 6px; }
+.balance span { font-size: 16px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.balance strong { font: 34px/1 var(--display); letter-spacing: 0.02em; color: var(--red); }
+
+/* ---- 3. Beer list ------------------------------------------------------- */
+
+#screen-beers { flex-direction: column; padding: 80px 20px 24px; }
+.section-title {
+  font: 30px/1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 12px;
+}
+.beer-grid { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; min-height: 0; }
+
+.beer-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: center;
-  text-align: center;
-  font-size: 32px;
-}
-#message small { font-size: 20px; color: #999; }
-
-#sizes { display: flex; gap: 16px; }
-
-button {
+  justify-content: center;
+  padding: 10px;
   font: inherit;
-  color: #eee;
-  background: #333;
-  border: 2px solid #666;
-  border-radius: 12px;
-  min-width: 140px;
-  min-height: 64px;
-  padding: 0 20px;
+  color: var(--ink);
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 4px 0 var(--line);
 }
-button:active { background: #555; }
-#sizes button { flex: 1; }
-#sizes button.unaffordable { color: #777; border-style: dashed; }
+.beer-card:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--line); border-color: var(--red); }
+.beer-card .glass, .beer-card .beer-photo { height: 176px; width: auto; max-width: 100%; object-fit: contain; }
+.beer-card .name { font: 32px/1.1 var(--display); text-transform: uppercase; letter-spacing: 0.03em; margin-top: 6px; }
+.beer-card .style { font-size: 16px; color: var(--muted); }
+.beer-card .from { font-size: 18px; font-weight: 700; color: var(--red); margin-top: 4px; }
+.beer-card.unaffordable .glass, .beer-card.unaffordable .beer-photo { opacity: 0.35; }
+.beer-card.unaffordable .name { color: var(--muted); }
+.beer-card.unaffordable .from { color: var(--muted); font-weight: 600; }
 
-#notice { color: #f5b942; }
+/* ---- 4. Beer detail ----------------------------------------------------- */
 
-progress { width: 560px; height: 28px; margin-top: 16px; }
+#screen-detail { padding: 68px 0 0; }
+.detail { flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 28px 0 12px; }
+.detail-art { flex: none; width: 270px; display: flex; justify-content: center; }
+.detail-art .glass, .detail-art .beer-photo { height: 350px; width: auto; max-width: 100%; object-fit: contain; }
+.detail-body { flex: 1; min-width: 0; }
+.detail-body h1 { font: 52px/1 var(--display); text-transform: uppercase; letter-spacing: 0.02em; }
+.detail-desc { color: var(--muted); margin: 6px 0 16px; }
+.label { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 8px; }
+
+.size-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+.size {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 100px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+}
+.size .ml { font: 30px/1 var(--display); letter-spacing: 0.02em; }
+.size .size-label { font-size: 15px; color: var(--muted); }
+.size .price { font-size: 19px; font-weight: 700; }
+.size.selected { border: 4px solid var(--red); background: #FFF3F1; }
+.size.selected .price { color: var(--red); }
+.size:disabled { background: transparent; border-style: dashed; color: #A39A8E; }
+.size:disabled .price { font-size: 14px; font-weight: 600; color: #A39A8E; }
+
+.btn-pour { width: 100%; min-height: 84px; font-size: 36px; }
+
+/* ---- 5 and 6. Pouring and the end screen -------------------------------- */
+
+#screen-serve { align-items: center; gap: 8px; padding: 0 40px 0 30px; }
+.serve-art { flex: none; width: 300px; display: flex; justify-content: center; }
+.serve-art .glass { height: 400px; width: auto; }
+.glass-liquid { transition: transform 0.14s linear; }
+.serve-body { flex: 1; min-width: 0; }
+.serve-body[hidden] { display: none; }
+.serve-body h1 { font: 64px/1 var(--display); text-transform: uppercase; letter-spacing: 0.02em; }
+.serve-body h1.enjoy { font-size: 84px; color: var(--red); }
+.serve-what { font-size: 30px; font-weight: 700; margin-top: 10px; }
+.serve-ml { font: 54px/1 var(--display); color: var(--muted); margin-top: 22px; }
+.serve-paid { font-size: 20px; color: var(--muted); margin: 6px 0 26px; }
+.serve-hint { font-size: 19px; color: var(--muted); }
+.serve-body .btn-wide { width: 100%; }
+
+/* ---- Time left, messages, connection ------------------------------------ */
+
+.timebar { position: absolute; inset: auto 0 0 0; height: 6px; background: var(--line); }
+.timebar > div { height: 100%; background: var(--gold); transform-origin: left center; }
+
+.toast {
+  position: absolute;
+  left: 50%;
+  top: 14px;  /* at the top, so it never covers the main button */
+  transform: translateX(-50%);
+  max-width: 700px;
+  padding: 14px 26px;
+  font-size: 22px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--ink);
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+
+.offline {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 44px var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: rgba(250, 246, 239, 0.94);
+}
+
+[hidden] { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .card-waves path { animation: none; opacity: 0.6; }
+}
