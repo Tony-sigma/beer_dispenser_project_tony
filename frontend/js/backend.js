@@ -21,6 +21,8 @@
 //   timeout: {remaining_s, total_s} | null
 //   card_present, card_uid, session_id, mode, currency: {symbol, code}
 //
+// card_tapped carries auto_registered: true when the card was new and the
+// testing setting cards.auto_register created a user for it.
 // Event names: card_tapped, unknown_card, card_removed, card_ignored,
 //   insufficient_balance, pour_started, pour_complete, session_continued,
 //   session_timeout, session_cancelled, session_ended.

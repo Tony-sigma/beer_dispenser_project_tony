@@ -51,8 +51,7 @@
   // ---- helpers -------------------------------------------------------------
 
   function money(cents) {
-    const symbol = state ? state.currency.symbol : "€";
-    return `${(cents / 100).toFixed(2).replace(".", ",")}\u00A0${symbol}`;
+    return formatMoney(cents, state ? state.currency.symbol : "$");
   }
 
   function el(tag, className, text) {

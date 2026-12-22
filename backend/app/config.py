@@ -55,8 +55,12 @@ class Config:
 
     pour_duration_s: float = 2
 
-    currency_symbol: str = "€"
-    currency_code: str = "EUR"
+    currency_symbol: str = "$"
+    currency_code: str = "MXN"
+
+    # Testing aid: give unknown cards a user and a starting balance.
+    auto_register_cards: bool = False
+    auto_register_balance_cents: int = 50000
 
     sizes: list[GlassSize] = field(default_factory=list)
     beers: list[Beer] = field(default_factory=list)
@@ -98,6 +102,9 @@ class Config:
                     raise ConfigError(
                         f"beer {beer.id!r}: prices_cents needs a whole number >= 0 for size {size.id!r}"
                     )
+        balance = self.auto_register_balance_cents
+        if not isinstance(balance, int) or isinstance(balance, bool) or balance < 0:
+            raise ConfigError("cards.auto_register_balance_cents must be a whole number >= 0")
         if self.pour_duration_s <= 0:
             raise ConfigError("pour.duration_s must be > 0")
 
@@ -128,6 +135,7 @@ def load_config(path: Path | None = None) -> Config:
     nfc = raw.get("nfc", {})
     session = raw.get("session", {})
     currency = raw.get("currency", {})
+    cards = raw.get("cards", {})
     defaults = Config()
 
     driver = nfc.get("driver", defaults.nfc_driver)
@@ -174,6 +182,10 @@ def load_config(path: Path | None = None) -> Config:
         pour_duration_s=float(raw.get("pour", {}).get("duration_s", defaults.pour_duration_s)),
         currency_symbol=currency.get("symbol", defaults.currency_symbol),
         currency_code=currency.get("code", defaults.currency_code),
+        auto_register_cards=bool(cards.get("auto_register", defaults.auto_register_cards)),
+        auto_register_balance_cents=cards.get(
+            "auto_register_balance_cents", defaults.auto_register_balance_cents
+        ),
         sizes=sizes,
         beers=beers,
         db_path=db_path,

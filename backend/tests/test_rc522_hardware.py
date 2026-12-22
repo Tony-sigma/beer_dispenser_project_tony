@@ -99,3 +99,15 @@ def test_real_mode_end_to_end_with_a_simulated_card(bench, tmp_path):
 
         chip.card = None  # card taken away
         wait_for(client, "idle")
+
+
+def test_real_mode_auto_registers_a_new_card(bench, tmp_path):
+    chip, _ = bench
+    cfg = make_config(
+        tmp_path, nfc_mode="real", nfc_driver="rc522", nfc_poll_interval_s=0.01, nfc_removal_misses=2,
+        auto_register_cards=True, auto_register_balance_cents=50000,
+    )
+    with TestClient(create_app(cfg)) as client:
+        chip.card = FakeCard(bytes.fromhex("04112233445566"))
+        state = wait_for(client, "ready")
+        assert state["user"] == {"name": "Test user 5566", "balance_cents": 50000}

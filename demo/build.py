@@ -38,7 +38,7 @@ def main() -> None:
     shutil.copytree(FRONTEND / "css", DIST / "css")
     shutil.copytree(FRONTEND / "img", DIST / "img")
     shutil.copy(FRONTEND / "fonts" / "anton-latin.woff2", DIST / "fonts")
-    for name in ("app.js", "glass.js"):
+    for name in ("app.js", "glass.js", "money.js"):
         shutil.copy(FRONTEND / "js" / name, DIST / "js")
     shutil.copy(DEMO / "fake-backend.js", DIST / "js")
     shutil.copy(DEMO / "preview.html", DIST / "index.html")
@@ -54,6 +54,8 @@ def main() -> None:
         "unknown_card_display_s": cfg.unknown_card_display_s,
         "done_display_s": cfg.done_display_s,
         "pour_duration_s": cfg.pour_duration_s,
+        "auto_register_cards": cfg.auto_register_cards,
+        "auto_register_balance_cents": cfg.auto_register_balance_cents,
         "currency": {"symbol": cfg.currency_symbol, "code": cfg.currency_code},
         "sizes": [{"id": s.id, "label": s.label, "volume_ml": s.volume_ml} for s in cfg.sizes],
         "beers": [

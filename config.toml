@@ -30,8 +30,16 @@ done_display_s = 10          # how long the end screen waits for "add another"
 duration_s = 2               # length of the simulated pour, whatever the size
 
 [currency]
-symbol = "€"
-code = "EUR"
+symbol = "$"                 # Mexican pesos; amounts are shown like $500.00
+code = "MXN"
+
+[cards]
+# TESTING: a card the system has never seen gets a user ("Test user" plus the
+# last 4 characters of its UID) and a starting balance, and goes straight to
+# the balance screen. Set to false to show "unknown card" again. Cards that
+# are already registered are never touched.
+auto_register = true
+auto_register_balance_cents = 50000   # $500.00
 
 # Glass sizes offered for every beer.
 [[sizes]]
@@ -49,8 +57,8 @@ id = "large"
 label = "Grande"
 volume_ml = 500
 
-# Beers. prices_cents needs one price per size id, in whole cents (no
-# floating-point money). color / foam_color tint the drawn glass. To show a
+# Beers. prices_cents needs one price per size id, in centavos (4500 = $45.00;
+# no floating-point money). color / foam_color tint the drawn glass. To show a
 # photo instead of the drawing, put the file in frontend/img/ and set e.g.
 # image = "img/rubia.png".
 [[beers]]
@@ -61,7 +69,7 @@ description = "Ligera, dorada y muy refrescante."
 color = "#F2A900"
 foam_color = "#FFF6DC"
 image = ""
-prices_cents = { small = 250, medium = 320, large = 450 }
+prices_cents = { small = 4500, medium = 5500, large = 8000 }
 
 [[beers]]
 id = "tostada"
@@ -71,7 +79,7 @@ description = "Maltosa, con notas de caramelo."
 color = "#B4541A"
 foam_color = "#FBE9C8"
 image = ""
-prices_cents = { small = 300, medium = 380, large = 550 }
+prices_cents = { small = 5000, medium = 6500, large = 9000 }
 
 [[beers]]
 id = "negra"
@@ -81,7 +89,7 @@ description = "Intensa, con notas de café y cacao."
 color = "#2B1710"
 foam_color = "#E9CFA3"
 image = ""
-prices_cents = { small = 320, medium = 400, large = 580 }
+prices_cents = { small = 5500, medium = 7000, large = 9500 }
 
 [database]
 path = "data/dispenser.db"   # relative to the project root

@@ -2,8 +2,8 @@
 
     cd backend
     python -m app.manage list
-    python -m app.manage register 04A1B2C3 "Alice" --balance 20
-    python -m app.manage topup 04A1B2C3 5.50
+    python -m app.manage register 04A1B2C3 "Alice" --balance 500
+    python -m app.manage topup 04A1B2C3 100
     python -m app.manage transactions
 """
 
@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("register", help="create a user with one card")
     p.add_argument("uid", type=uid_arg)
     p.add_argument("name")
-    p.add_argument("--balance", type=to_cents, default=0, help="opening balance, e.g. 20 or 12.50")
+    p.add_argument("--balance", type=to_cents, default=0, help="opening balance, e.g. 500 or 120.50")
     p = sub.add_parser("topup", help="add balance to the user of a card")
     p.add_argument("uid", type=uid_arg)
     p.add_argument("amount", type=to_cents)

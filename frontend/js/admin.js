@@ -5,7 +5,7 @@
   const $ = (id) => document.getElementById(id);
   let currency = "";
 
-  const money = (cents) => `${cents < 0 ? "-" : ""}${currency}${(Math.abs(cents) / 100).toFixed(2)}`;
+  const money = (cents) => formatMoney(cents, currency);
 
   function toCents(text) {
     const value = Number(String(text).replace(",", "."));
@@ -57,7 +57,7 @@
 
         const amount = document.createElement("input");
         amount.className = "amount";
-        amount.placeholder = "5.00";
+        amount.placeholder = "50.00";
         amount.inputMode = "decimal";
         const add = document.createElement("button");
         add.textContent = "Add";

@@ -41,8 +41,8 @@ CREATE INDEX IF NOT EXISTS idx_transactions_user ON transactions(user_id);
 """
 
 DEMO_CARDS = [
-    ("04A1B2C3", "Alice", 2000),  # plenty of balance
-    ("04D4E5F6", "Bob", 300),     # enough for the cheapest glasses only
+    ("04A1B2C3", "Alice", 50000),  # $500.00: plenty of balance
+    ("04D4E5F6", "Bob", 5000),     # $50.00: enough for the cheapest glasses only
 ]
 
 

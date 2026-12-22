@@ -133,6 +133,11 @@ const Backend = (() => {
     flow.presentUid = uid;
     if (flow.state === "pouring") { publish("card_ignored"); return; }
 
+    let autoRegistered = false;
+    if (!users[uid] && cfg.auto_register_cards) {
+      users[uid] = { name: `Test user ${uid.slice(-4)}`, balance_cents: cfg.auto_register_balance_cents };
+      autoRegistered = true;
+    }
     clearSession();
     flow.cardUid = uid;
     if (!users[uid]) {
@@ -144,7 +149,7 @@ const Backend = (() => {
     flow.state = "ready";
     flow.sessionId = `demo-${++sessionCounter}`;
     armSessionTimeout();
-    publish("card_tapped");
+    publish("card_tapped", { auto_registered: autoRegistered });
   }
 
   function cardRemoved() {

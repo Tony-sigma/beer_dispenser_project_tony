@@ -20,7 +20,7 @@ import uuid
 from typing import Any, Callable
 
 from .config import Config
-from .db import Database, InsufficientBalance
+from .db import CardExists, Database, InsufficientBalance
 
 log = logging.getLogger(__name__)
 
@@ -96,6 +96,10 @@ class Dispenser:
             return
 
         user = self.db.get_user_by_card(uid)
+        auto_registered = False
+        if user is None and self.cfg.auto_register_cards:
+            user = self._auto_register(uid)
+            auto_registered = True
         self._clear_session()
         self.card_uid = uid
         if user is None:
@@ -110,7 +114,7 @@ class Dispenser:
         self.session_id = uuid.uuid4().hex
         self.user_id = user["id"]
         self._arm_session_timeout()
-        self._publish("card_tapped")
+        self._publish("card_tapped", auto_registered=auto_registered)
 
     def on_card_removed(self) -> None:
         self.present_uid = None
@@ -255,6 +259,19 @@ class Dispenser:
 
     def _publish(self, event: str | None, **detail: Any) -> None:
         self.hub.publish(self.message(event, **detail))
+
+    def _auto_register(self, uid: str) -> dict:
+        """Testing aid (cards.auto_register): a new card gets a user and a starting balance."""
+        name = f"Test user {uid[-4:]}"
+        try:
+            user = self.db.register_card(uid, name, self.cfg.auto_register_balance_cents)
+        except CardExists:  # registered a moment ago by someone else; leave it alone
+            return self.db.get_user_by_card(uid)
+        log.warning(
+            "auto-registered unknown card %s as %r with balance %s",
+            uid, name, self.cfg.auto_register_balance_cents,
+        )
+        return user
 
     def _can_continue(self) -> bool:
         return self.present_uid == self.card_uid or not self.cfg.end_on_card_removal

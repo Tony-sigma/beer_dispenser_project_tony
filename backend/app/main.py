@@ -72,6 +72,11 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         if cfg.mock and cfg.seed_demo_cards and db.is_empty():
             db.seed_demo()
+        if cfg.auto_register_cards:
+            log.warning(
+                "cards.auto_register is ON: any unknown card gets a balance of %.2f %s. Testing only.",
+                cfg.auto_register_balance_cents / 100, cfg.currency_code,
+            )
         reader.start(dispenser.on_card_tapped, dispenser.on_card_removed)
         log.info("NFC mode: %s%s", cfg.nfc_mode, "" if cfg.mock else f" ({cfg.nfc_driver})")
         yield

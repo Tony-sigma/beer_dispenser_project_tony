@@ -24,7 +24,8 @@ are in Spanish.
    returns to the beer list in the same session; after 10 s without a touch
    the kiosk returns to the logo.
 
-Also: "Tarjeta no reconocida" for an unregistered card, glass sizes the
+Also: "Tarjeta no reconocida" for an unregistered card (only when the
+auto-register test setting is off, see below), glass sizes the
 balance does not cover are greyed out with "Saldo insuficiente", and a short
 message appears when the card is removed or the session times out.
 
@@ -40,7 +41,8 @@ Then open <http://localhost:8000/admin>. That is the **test bench**: the kiosk
 screen at its real 800x480 size on the left, and on the right buttons to tap
 a simulated card, register cards and add balance.
 
-Two demo cards are created on first start: Alice (20.00) and Bob (3.00, enough
+Amounts are Mexican pesos, shown like `$500.00`. Two demo cards are created
+on first start: Alice ($500.00) and Bob ($50.00, enough
 for the two cheapest glasses only).
 
 | Try this | What should happen |
@@ -48,7 +50,7 @@ for the two cheapest glasses only).
 | Tap Alice's card, pick a beer and a glass, Servir | Balance is deducted, the glass fills, "¡Disfruta!" |
 | Press "¿Añadir otra?" | Back to the beer list with the new balance |
 | Leave the end screen alone | Back to the logo after 10 s |
-| Tap this UID (`DEADBEEF`) | "Tarjeta no reconocida" for a few seconds |
+| Tap this UID (`DEADBEEF`) | A new "Test user BEEF" with $500.00 (auto-register is on); with it off, "Tarjeta no reconocida" |
 | Tap Bob's card, open a beer | Glasses he cannot afford are greyed out |
 | Tap a card, then Remove card | Session ends |
 | Tap a card and wait 30 s | Session times out |
@@ -162,8 +164,8 @@ UID appears under "Last card seen by the reader" with a Use button.
 
 ```bash
 cd backend
-../.venv/bin/python -m app.manage register 04A1B2C3 "Alice" --balance 20
-../.venv/bin/python -m app.manage topup 04A1B2C3 5.50
+../.venv/bin/python -m app.manage register 04A1B2C3 "Alice" --balance 500
+../.venv/bin/python -m app.manage topup 04A1B2C3 100
 ../.venv/bin/python -m app.manage list
 ../.venv/bin/python -m app.manage transactions
 ```
@@ -176,13 +178,15 @@ for a public network. Turn them off with `[admin] enabled = false`.
 Everything is in `config.toml`:
 
 - `[[beers]]`: name, style, description, glass colour, and a price per glass
-  size in whole cents. To show a photo instead of the drawn glass, put the
+  size in centavos (`4500` is $45.00). To show a photo instead of the drawn glass, put the
   file in `frontend/img/` and set `image = "img/your-file.png"`.
 - `[[sizes]]`: the glass sizes (250, 330 and 500 ml).
 - `[session]`: inactivity timeout (30 s) and how long the end screen waits
   (`done_display_s`, 10 s).
 - `[pour] duration_s`: length of the simulated pour (2 s).
-- Currency and NFC reader settings.
+- `[currency]`: symbol and code (`$`, `MXN`).
+- `[cards]`: the auto-register test setting (next section).
+- NFC reader settings.
 
 To change the logo, replace `frontend/img/logo.png`. The Spanish texts are in
 `frontend/index.html` and at the top of `frontend/js/app.js`.
@@ -190,6 +194,29 @@ To change the logo, replace `frontend/img/logo.png`. The Spanish texts are in
 To change settings on one machine only, create `config.local.toml` next to it
 with just the values that differ. It is not in git and `deploy.sh` never
 overwrites it. The Pi uses it to switch to the real card reader (see below).
+
+## Auto-register cards (testing only)
+
+While `[cards] auto_register = true` in `config.toml`, a card the system has
+never seen is not rejected. It gets a user named "Test user" plus the last 4
+characters of its UID, a starting balance of
+`auto_register_balance_cents` (50000 = $500.00), and the kiosk goes straight
+to the balance screen. The starting balance is recorded as a top-up.
+
+A card that is already registered is never changed: it keeps its name and its
+current balance, however often it is tapped.
+
+**This hands free credit to any NFC card, so it is for testing only.** To go
+back to "Tarjeta no reconocida" for unknown cards:
+
+```toml
+[cards]
+auto_register = false
+```
+
+Put that in `config.toml`, or in the Pi's `config.local.toml` to change it on
+the Pi only, then restart the app. Users created while it was on stay
+registered.
 
 ## Real NFC reader (RC522)
 
@@ -269,7 +296,9 @@ on the Pi.
 
 ### 4. Register your cards
 
-Real mode starts with no cards. Tap a card (the screen shows "Tarjeta no
+Real mode starts with no cards. While auto-register is on (see above) there
+is nothing to do: the first tap creates a test user. With it off, tap a card
+(the screen shows "Tarjeta no
 reconocida"), open `/admin`, press **Use** next to "Last card seen by the
 reader", give it a name and a balance, and register it.
 

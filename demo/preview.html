@@ -139,7 +139,7 @@
           <div class="buttons">
             <button id="tap-alice">Tap Alice's card<small>plenty of balance</small></button>
             <button id="tap-bob">Tap Bob's card<small>low balance</small></button>
-            <button id="tap-unknown">Tap an unknown card<small>not registered</small></button>
+            <button id="tap-unknown">Tap a new card<small>never seen before</small></button>
             <button id="remove">Remove the card<small>ends the session</small></button>
           </div>
         </section>
@@ -156,6 +156,7 @@
             <li>Press Siguiente, tap Alice's card, pick a beer and a glass, press Servir.</li>
             <li>On the end screen press ¿Añadir otra?, or wait 10 seconds.</li>
             <li>Tap Bob's card and open a beer: glasses he cannot pay for are greyed out.</li>
+            <li>Tap a new card: while the auto-register test setting is on, it gets a test user and a starting balance.</li>
             <li>Tap a card and leave the screen alone for 30 seconds.</li>
           </ol>
         </section>
@@ -165,6 +166,7 @@
     <p class="note">This preview runs entirely in your browser. A small script stands in for the Python back end on the Raspberry Pi, so balances start again when the page reloads.</p>
   </div>
 
+  <script src="js/money.js"></script>
   <script>
     const frame = document.getElementById("kiosk");
     const slot = document.getElementById("slot");
@@ -183,10 +185,6 @@
     document.getElementById("remove").addEventListener("click", () => send({ type: "demo-remove" }));
     document.getElementById("reset").addEventListener("click", () => send({ type: "demo-reset" }));
 
-    function money(cents, symbol) {
-      return `${(cents / 100).toFixed(2).replace(".", ",")}\u00A0${symbol}`;
-    }
-
     window.addEventListener("message", (e) => {
       if (e.source !== frame.contentWindow || !e.data || e.data.type !== "demo-status") return;
       const status = e.data;
@@ -200,7 +198,7 @@
         const name = document.createElement("td");
         const balance = document.createElement("td");
         name.textContent = user.name;
-        balance.textContent = money(user.balance_cents, status.currency.symbol);
+        balance.textContent = formatMoney(user.balance_cents, status.currency.symbol);
         balance.className = "num";
         row.append(name, balance);
         return row;
