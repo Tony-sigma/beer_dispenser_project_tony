@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from ..config import Config
-from .base import NFCReader
+from .base import NFCReader, NoReader
 from .mock import MockReader
 
 
 def create_reader(cfg: Config) -> NFCReader:
     if cfg.mock:
         return MockReader()
+    if cfg.button:
+        return NoReader()
 
     # Imported lazily so mock mode needs none of the hardware libraries.
     if cfg.nfc_driver == "rc522":

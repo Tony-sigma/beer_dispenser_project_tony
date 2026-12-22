@@ -10,7 +10,7 @@ from typing import Any
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
-NFC_MODES = ("mock", "real")
+NFC_MODES = ("mock", "real", "button")
 NFC_DRIVERS = ("rc522",)
 
 
@@ -58,6 +58,10 @@ class Config:
     currency_symbol: str = "$"
     currency_code: str = "MXN"
 
+    # nfc.mode = "button": no reader; a button starts a session for a test user.
+    button_balance_cents: int = 50000
+    button_user_name: str = "Invitado"
+
     # Testing aid: give unknown cards a user and a starting balance.
     auto_register_cards: bool = False
     auto_register_balance_cents: int = 50000
@@ -72,6 +76,10 @@ class Config:
     @property
     def mock(self) -> bool:
         return self.nfc_mode == "mock"
+
+    @property
+    def button(self) -> bool:
+        return self.nfc_mode == "button"
 
     def size_by_id(self, size_id: str) -> GlassSize | None:
         return next((s for s in self.sizes if s.id == size_id), None)
@@ -102,9 +110,12 @@ class Config:
                     raise ConfigError(
                         f"beer {beer.id!r}: prices_cents needs a whole number >= 0 for size {size.id!r}"
                     )
-        balance = self.auto_register_balance_cents
-        if not isinstance(balance, int) or isinstance(balance, bool) or balance < 0:
-            raise ConfigError("cards.auto_register_balance_cents must be a whole number >= 0")
+        for name, balance in (
+            ("cards.auto_register_balance_cents", self.auto_register_balance_cents),
+            ("button.balance_cents", self.button_balance_cents),
+        ):
+            if not isinstance(balance, int) or isinstance(balance, bool) or balance < 0:
+                raise ConfigError(f"{name} must be a whole number >= 0")
         if self.pour_duration_s <= 0:
             raise ConfigError("pour.duration_s must be > 0")
 
@@ -136,6 +147,7 @@ def load_config(path: Path | None = None) -> Config:
     session = raw.get("session", {})
     currency = raw.get("currency", {})
     cards = raw.get("cards", {})
+    button = raw.get("button", {})
     defaults = Config()
 
     driver = nfc.get("driver", defaults.nfc_driver)
@@ -182,6 +194,8 @@ def load_config(path: Path | None = None) -> Config:
         pour_duration_s=float(raw.get("pour", {}).get("duration_s", defaults.pour_duration_s)),
         currency_symbol=currency.get("symbol", defaults.currency_symbol),
         currency_code=currency.get("code", defaults.currency_code),
+        button_balance_cents=button.get("balance_cents", defaults.button_balance_cents),
+        button_user_name=str(button.get("user_name", defaults.button_user_name)),
         auto_register_cards=bool(cards.get("auto_register", defaults.auto_register_cards)),
         auto_register_balance_cents=cards.get(
             "auto_register_balance_cents", defaults.auto_register_balance_cents

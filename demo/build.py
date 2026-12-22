@@ -23,7 +23,7 @@ FRONTEND = ROOT / "frontend"
 
 sys.path.insert(0, str(ROOT / "backend"))
 from app.config import load_config  # noqa: E402
-from app.db import DEMO_CARDS  # noqa: E402
+from app.db import BUTTON_USER_UID, DEMO_CARDS  # noqa: E402
 
 REAL_CLIENT = '<script src="js/backend.js"></script>'
 FAKE_CLIENT = '<script src="js/demo-config.js"></script>\n  <script src="js/fake-backend.js"></script>'
@@ -49,6 +49,11 @@ def main() -> None:
     (DIST / "kiosk.html").write_text(kiosk.replace(REAL_CLIENT, FAKE_CLIENT), encoding="utf-8")
 
     demo_config = {
+        # The preview has no real reader: anything but button mode means simulated cards.
+        "mode": "button" if cfg.button else "mock",
+        "button_balance_cents": cfg.button_balance_cents,
+        "button_user_name": cfg.button_user_name,
+        "button_user_uid": BUTTON_USER_UID,
         "session_timeout_s": cfg.session_timeout_s,
         "end_on_card_removal": cfg.end_on_card_removal,
         "unknown_card_display_s": cfg.unknown_card_display_s,

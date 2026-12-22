@@ -110,12 +110,19 @@
   function drawIdle() {
     clearTimeout(insertTimer);
     if (ui.idleView === "insert") {
+      insertTimer = setTimeout(() => { ui.idleView = "home"; draw(); }, INSERT_SCREEN_S * 1000);
+      runTimebar({ remaining_s: INSERT_SCREEN_S, total_s: INSERT_SCREEN_S });
+      if (state.mode === "button") {
+        // No card reader: a Continuar button starts the session instead.
+        $("start-balance").textContent = money(state.start_balance_cents);
+        $("start-button").disabled = ui.busy;
+        showScreen("start");
+        return;
+      }
       // A card left on the reader from the last session cannot start a new one.
       const stale = state.card_present;
       $("insert-title").textContent = stale ? TEXT.removeTitle : TEXT.insertTitle;
       $("insert-text").textContent = stale ? TEXT.removeText : TEXT.insertText;
-      insertTimer = setTimeout(() => { ui.idleView = "home"; draw(); }, INSERT_SCREEN_S * 1000);
-      runTimebar({ remaining_s: INSERT_SCREEN_S, total_s: INSERT_SCREEN_S });
       showScreen("insert");
     } else {
       runTimebar(null);
@@ -255,6 +262,7 @@
 
   $("home-next").addEventListener("click", () => { ui.idleView = "insert"; draw(); });
   $("insert-back").addEventListener("click", () => { ui.idleView = "home"; draw(); });
+  $("start-back").addEventListener("click", () => { ui.idleView = "home"; draw(); });
   $("detail-back").addEventListener("click", () => { ui.beerId = null; ui.sizeId = null; draw(); });
   for (const button of all(".js-exit")) button.addEventListener("click", () => Backend.cancel());
 
@@ -273,6 +281,7 @@
     if (ui.beerId && ui.sizeId) request(() => Backend.pour(ui.beerId, ui.sizeId));
   });
   $("another-button").addEventListener("click", () => request(() => Backend.continueSession()));
+  $("start-button").addEventListener("click", () => request(() => Backend.start()));
 
   // Any touch counts as activity and restarts the session timeout (throttled).
   let lastActivity = 0;

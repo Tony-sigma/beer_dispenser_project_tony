@@ -9,7 +9,10 @@ host = "127.0.0.1"   # use "0.0.0.0" to reach /admin from another machine on the
 port = 8000
 
 [nfc]
-mode = "mock"            # "mock" = simulated reader, "real" = hardware reader
+mode = "mock"            # "mock"   = simulated reader (cards are tapped from /admin)
+                         # "real"   = the RC522 reader
+                         # "button" = no cards at all: a Continuar button starts the
+                         #            session with a test balance (see [button])
 driver = "rc522"         # used when mode = "real"
 poll_interval_s = 0.2    # how often the real reader is polled
 removal_misses = 3       # empty polls in a row before the card counts as removed
@@ -32,6 +35,12 @@ duration_s = 2               # length of the simulated pour, whatever the size
 [currency]
 symbol = "$"                 # Mexican pesos; amounts are shown like $500.00
 code = "MXN"
+
+[button]
+# Used when nfc.mode = "button". Every press of Continuar starts a session for
+# one shared test user, topped back up to this balance. Testing only.
+balance_cents = 50000        # $500.00
+user_name = "Invitado"
 
 [cards]
 # TESTING: a card the system has never seen gets a user ("Test user" plus the

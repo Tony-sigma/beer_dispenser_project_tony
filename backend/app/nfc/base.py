@@ -28,6 +28,16 @@ class NFCReader(ABC):
     def stop(self) -> None: ...
 
 
+class NoReader(NFCReader):
+    """Button mode: there is no card reader at all."""
+
+    def start(self, on_tap: OnTap, on_removed: OnRemoved) -> None:
+        pass
+
+    def stop(self) -> None:
+        pass
+
+
 class PollingReader(NFCReader):
     """Base for hardware drivers: polls the reader from a background thread.
 

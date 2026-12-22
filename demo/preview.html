@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Beer dispenser screen test</title>
-  <meta name="claude:search" content="An interactive preview of a self-service beer dispenser touchscreen. Tap a simulated NFC card, see the balance, pick one of three beers and a glass size, pour, and add another. The 800 by 480 kiosk screen is in Spanish and sits in a dark bezel next to card reader controls and test balances. Also called a kiosk emulator or screen mock-up.">
+  <meta name="claude:search" content="An interactive preview of a self-service beer dispenser touchscreen. Tap a simulated NFC card or press a continue button, see the balance in pesos, pick one of three beers and a glass size, pour, and add another. The 800 by 480 kiosk screen is in Spanish and sits in a dark bezel next to card reader controls and test balances. Also called a kiosk emulator or screen mock-up.">
   <style>
     /* Layout idea: the kiosk screen in a device bezel on the left, the things
        you would do with your hands (cards) on the right; stacked on a phone. */
@@ -80,6 +80,7 @@
     .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
     .panel h2 { margin: 0 0 4px; font: 20px/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
     .panel p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+    [hidden] { display: none !important; }
 
     .reader {
       display: flex; align-items: center; gap: 8px;
@@ -89,6 +90,11 @@
     }
     .reader .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
     .reader.on .dot { background: #2E9E5B; }
+
+    .switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .switch button { text-align: center; }
+    .switch button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+    .switch button[aria-pressed="true"] small { color: inherit; opacity: 0.75; }
 
     .buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
     button {
@@ -134,6 +140,15 @@
 
       <div class="controls">
         <section class="panel">
+          <h2>Version</h2>
+          <p>How a customer starts a session.</p>
+          <div class="switch">
+            <button id="mode-card" aria-pressed="false">With a card<small>NFC reader</small></button>
+            <button id="mode-button" aria-pressed="false">Without a card<small>Continuar button</small></button>
+          </div>
+        </section>
+
+        <section class="panel" id="reader-panel">
           <h2>Card reader</h2>
           <div class="reader" id="reader"><span class="dot"></span><span id="reader-text">No card on the reader</span></div>
           <div class="buttons">
@@ -150,7 +165,17 @@
           <button class="quiet" id="reset">Reset balances</button>
         </section>
 
-        <section class="panel">
+        <section class="panel" id="try-button" hidden>
+          <h2>Things to try</h2>
+          <ol>
+            <li>Press Siguiente, then Continuar: the test user starts with $500.00.</li>
+            <li>Pick a beer and a glass, press Servir.</li>
+            <li>On the end screen press ¿Añadir otra?, or wait 10 seconds.</li>
+            <li>Start again with Continuar: the balance is back to $500.00.</li>
+          </ol>
+        </section>
+
+        <section class="panel" id="try-card">
           <h2>Things to try</h2>
           <ol>
             <li>Press Siguiente, tap Alice's card, pick a beer and a glass, press Servir.</li>
@@ -185,9 +210,34 @@
     document.getElementById("remove").addEventListener("click", () => send({ type: "demo-remove" }));
     document.getElementById("reset").addEventListener("click", () => send({ type: "demo-reset" }));
 
+    // Two versions, each with a link of its own: #with-card and #no-card.
+    const MODE_BY_HASH = { "#with-card": "mock", "#no-card": "button" };
+    function chooseMode(mode) {
+      send({ type: "demo-mode", mode });
+      try { history.replaceState(null, "", mode === "button" ? "#no-card" : "#with-card"); } catch (err) { /* fine without */ }
+    }
+    document.getElementById("mode-card").addEventListener("click", () => chooseMode("mock"));
+    document.getElementById("mode-button").addEventListener("click", () => chooseMode("button"));
+    frame.addEventListener("load", () => {
+      if (MODE_BY_HASH[location.hash]) send({ type: "demo-mode", mode: MODE_BY_HASH[location.hash] });
+    });
+    window.addEventListener("hashchange", () => {
+      if (MODE_BY_HASH[location.hash]) send({ type: "demo-mode", mode: MODE_BY_HASH[location.hash] });
+    });
+
+    function showMode(mode) {
+      const button = mode === "button";
+      document.getElementById("mode-card").setAttribute("aria-pressed", String(!button));
+      document.getElementById("mode-button").setAttribute("aria-pressed", String(button));
+      document.getElementById("reader-panel").hidden = button;
+      document.getElementById("try-card").hidden = button;
+      document.getElementById("try-button").hidden = !button;
+    }
+
     window.addEventListener("message", (e) => {
       if (e.source !== frame.contentWindow || !e.data || e.data.type !== "demo-status") return;
       const status = e.data;
+      showMode(status.mode);
       const owner = status.users.find((user) => user.uid === status.present_uid);
       document.getElementById("reader").classList.toggle("on", status.present_uid !== null);
       document.getElementById("reader-text").textContent = status.present_uid === null

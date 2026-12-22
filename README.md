@@ -10,6 +10,9 @@ are in Spanish.
   in Chromium kiosk mode on a Raspberry Pi 3B+. No build step.
 - **Mock mode (default):** a simulated NFC reader, so everything runs on a
   laptop without hardware.
+- **Real mode:** the RC522 reader on the Pi.
+- **Button mode:** no card at all; a Continuar button starts the session with
+  a test balance.
 
 ## The screens
 
@@ -148,6 +151,7 @@ idle --tap unknown card--> unknown_card --> idle
 | `WS /ws` | `{type: "state", event, state}` on every change; send `{"type": "activity"}` to restart the session timeout |
 | `POST /api/pour` `{session_id, beer_id, size_id}` | pay and pour. `402` insufficient balance, `409` no active session, `404` unknown beer or size |
 | `POST /api/session/continue` `{session_id}` | "add another" on the end screen |
+| `POST /api/session/start` | start a session without a card (button mode only) |
 | `POST /api/session/cancel` `{session_id}` | end the session |
 | `POST /api/mock/tap` `{uid}`, `POST /api/mock/remove` | simulated reader (mock mode only) |
 | `GET /api/admin/overview`, `POST /api/admin/cards`, `POST /api/admin/topup` | test admin |
@@ -194,6 +198,29 @@ To change the logo, replace `frontend/img/logo.png`. The Spanish texts are in
 To change settings on one machine only, create `config.local.toml` next to it
 with just the values that differ. It is not in git and `deploy.sh` never
 overwrites it. The Pi uses it to switch to the real card reader (see below).
+
+## Version without a card (button mode)
+
+A third mode needs no card and no reader. The second screen shows the test
+balance and a **Continuar** button in place of "Inserta tu tarjeta"; pressing
+it starts a session for one shared test user ("Invitado") with $500.00. From
+there the flow is the same: beers, glass, Servir, end screen, "¿Añadir otra?".
+
+Every press of Continuar tops that user back up to $500.00. "¿Añadir otra?"
+stays in the same session, so the balance carries on from the last pour.
+
+Switch it on in `config.toml`, or in `config.local.toml` on the machine where
+you want it (on the Pi, that file may already say `mode = "real"`; change that
+line), then restart the app:
+
+```toml
+[nfc]
+mode = "button"
+```
+
+The balance and the user's name are in the `[button]` section. Set `mode`
+back to `"mock"` or `"real"` to use cards again. **Anyone at the screen gets
+$500.00 of credit per press, so this is for testing only.**
 
 ## Auto-register cards (testing only)
 

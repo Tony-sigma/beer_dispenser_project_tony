@@ -283,6 +283,73 @@ def test_registered_cards_are_untouched_by_auto_register(tmp_path):
         assert tap(client, BOB)["user"] == {"name": "Bob", "balance_cents": 5000}
 
 
+# -- button mode: no card reader, a Continuar button starts the session ----------
+
+
+@pytest.fixture
+def button_client(tmp_path):
+    cfg = make_config(tmp_path, nfc_mode="button", button_balance_cents=50000, button_user_name="Invitado")
+    with TestClient(create_app(cfg)) as c:
+        yield c
+
+
+def start(client):
+    r = client.post("/api/session/start")
+    assert r.status_code == 200
+    return r.json()
+
+
+def test_button_mode_starts_a_session_with_the_test_balance(button_client):
+    idle = state(button_client)
+    assert (idle["state"], idle["mode"], idle["start_balance_cents"]) == ("idle", "button", 50000)
+
+    s = start(button_client)
+    assert s["state"] == "ready" and s["session_id"]
+    assert s["user"] == {"name": "Invitado", "balance_cents": 50000}
+    assert all(z["affordable"] for b in s["beers"] for z in b["sizes"])
+
+
+def test_button_mode_full_flow_and_balance_is_back_to_500_next_time(button_client):
+    s = start(button_client)
+    r = pour(button_client, s["session_id"], "large", beer_id="negra")
+    assert r.status_code == 200 and r.json()["user"]["balance_cents"] == 50000 - 9500
+    s = wait_for(button_client, "done")
+    assert s["can_continue"] is True  # "add another" needs no card here
+
+    r = button_client.post("/api/session/continue", json={"session_id": s["session_id"]})
+    assert r.json()["user"]["balance_cents"] == 50000 - 9500  # same session: no refill
+    assert pour(button_client, s["session_id"], "small").status_code == 200
+    wait_for(button_client, "idle")
+
+    s = start(button_client)  # a new press of Continuar
+    assert s["user"] == {"name": "Invitado", "balance_cents": 50000}
+
+    overview = button_client.get("/api/admin/overview").json()
+    assert [u["name"] for u in overview["users"]] == ["Invitado"]  # one shared user, no demo cards
+    top_ups = [t["amount_cents"] for t in overview["transactions"] if t["kind"] == "topup"]
+    assert sorted(top_ups) == [9500 + 4500, 50000]  # every refill is in the ledger
+
+
+def test_button_mode_refuses_a_start_during_a_pour(button_client):
+    s = start(button_client)
+    pour(button_client, s["session_id"], "small")
+    r = button_client.post("/api/session/start")
+    assert r.status_code == 409 and r.json()["error"] == "busy"
+    wait_for(button_client, "idle")
+
+
+def test_button_mode_session_times_out(tmp_path):
+    cfg = make_config(tmp_path, nfc_mode="button", session_timeout_s=0.3)
+    with TestClient(create_app(cfg)) as client:
+        start(client)
+        wait_for(client, "idle")
+
+
+def test_start_button_does_not_exist_outside_button_mode(client):
+    assert client.post("/api/session/start").status_code in (404, 405)
+    assert state(client)["start_balance_cents"] is None
+
+
 def test_shipped_config_uses_pesos():
     from app.config import PROJECT_ROOT, load_config
 

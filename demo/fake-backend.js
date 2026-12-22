@@ -11,6 +11,7 @@ const Backend = (() => {
   const stateListeners = new Set();
   const connectionListeners = new Set();
 
+  let mode = cfg.mode;   // "mock" (simulated cards) or "button" (no cards); the preview page can switch it
   let users = {};        // card UID -> {name, balance_cents}
   let delivered = null;  // last state handed to the screens
   let sessionCounter = 0;
@@ -35,6 +36,7 @@ const Backend = (() => {
   // ---- state for the screens (same shape as dispenser.py snapshot()) ---------
 
   function canContinue() {
+    if (mode === "button") return true;
     return flow.presentUid === flow.cardUid || !cfg.end_on_card_removal;
   }
 
@@ -43,7 +45,7 @@ const Backend = (() => {
     const balance = user ? user.balance_cents : null;
     return {
       state: flow.state,
-      mode: "mock",
+      mode,
       session_id: flow.sessionId,
       card_present: flow.presentUid !== null,
       card_uid: flow.cardUid,
@@ -66,6 +68,7 @@ const Backend = (() => {
       })),
       pour: flow.pour ? { ...flow.pour } : null,
       can_continue: flow.state === "done" && canContinue(),
+      start_balance_cents: mode === "button" ? cfg.button_balance_cents : null,
       timeout: timer === null ? null : {
         remaining_s: Math.max(0, Math.round((deadline - performance.now()) / 100) / 10),
         total_s: timerTotal,
@@ -84,6 +87,7 @@ const Backend = (() => {
     }, 0);
     window.parent.postMessage({
       type: "demo-status",
+      mode,
       state: flow.state,
       present_uid: flow.presentUid,
       users: Object.entries(users).map(([uid, user]) => ({ uid, ...user })),
@@ -129,6 +133,7 @@ const Backend = (() => {
   // ---- the card reader ---------------------------------------------------------
 
   function cardTapped(uid) {
+    if (mode === "button") return;  // no reader in this mode
     if (flow.presentUid !== null) cardRemoved();
     flow.presentUid = uid;
     if (flow.state === "pouring") { publish("card_ignored"); return; }
@@ -211,6 +216,32 @@ const Backend = (() => {
     return ok(snapshot());
   }
 
+  // Button mode: the Continuar button takes the place of a card tap.
+  function startWithoutCard() {
+    if (mode !== "button") return refuse(404, "not_found");
+    if (flow.state === "pouring") return refuse(409, "busy");
+    const uid = cfg.button_user_uid;
+    if (!users[uid]) users[uid] = { name: cfg.button_user_name, balance_cents: 0 };
+    users[uid].balance_cents = Math.max(users[uid].balance_cents, cfg.button_balance_cents);
+    clearSession();
+    flow.cardUid = uid;
+    flow.state = "ready";
+    flow.sessionId = `demo-${++sessionCounter}`;
+    armSessionTimeout();
+    publish("session_started");
+    return ok(snapshot());
+  }
+
+  function setMode(next) {
+    if (next !== "mock" && next !== "button") return;
+    mode = next;
+    clearInterval(pourTimer);
+    clearSession();
+    flow.state = "idle";
+    flow.presentUid = null;
+    publish("session_ended");
+  }
+
   function continueSession(sessionId) {
     if (flow.state !== "done" || sessionId !== flow.sessionId) return refuse(409, "no_active_session");
     if (!canContinue()) return refuse(409, "card_removed");
@@ -234,6 +265,7 @@ const Backend = (() => {
     if (e.data.type === "demo-tap") cardTapped(String(e.data.uid));
     if (e.data.type === "demo-remove") cardRemoved();
     if (e.data.type === "demo-reset") { resetUsers(); publish(null); }
+    if (e.data.type === "demo-mode") setMode(e.data.mode);
     if (e.data.type === "demo-hello") publish(null);  // the preview page asks for the current status
   });
 
@@ -247,6 +279,7 @@ const Backend = (() => {
     get state() { return delivered; },
     onState(fn) { stateListeners.add(fn); if (delivered) fn(delivered, null); },
     onConnection(fn) { connectionListeners.add(fn); fn(true); },
+    start() { return startWithoutCard(); },
     pour(beerId, sizeId) { return requestPour(currentSession(), beerId, sizeId); },
     continueSession() { return continueSession(currentSession()); },
     cancel() { return cancel(currentSession()); },

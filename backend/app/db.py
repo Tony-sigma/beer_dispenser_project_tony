@@ -46,6 +46,11 @@ DEMO_CARDS = [
 ]
 
 
+# Stands in for a card in button mode (nfc.mode = "button"), so the shared test
+# user is found again after a restart. No real card has this UID.
+BUTTON_USER_UID = "00000000"
+
+
 class InsufficientBalance(Exception):
     def __init__(self, balance_cents: int):
         super().__init__("insufficient balance")
@@ -193,6 +198,21 @@ class Database:
                 (amount_cents, user["id"]),
             )
             return self._insert_txn(user["id"], uid, "topup", amount_cents)
+
+    def ensure_balance(self, uid: str, target_cents: int) -> dict:
+        """Top the card's user up to target_cents if below it. Returns the user."""
+        with self._tx():
+            user = self.get_user_by_card(uid)
+            if user is None:
+                raise UnknownCard(uid)
+            missing = target_cents - user["balance_cents"]
+            if missing > 0:
+                self.conn.execute(
+                    "UPDATE users SET balance_cents = balance_cents + ? WHERE id = ?",
+                    (missing, user["id"]),
+                )
+                self._insert_txn(user["id"], uid, "topup", missing)
+        return self.get_user(user["id"])
 
     def charge(
         self, user_id: int, card_uid: str, price_cents: int, beer_id: str, size_id: str, volume_ml: int

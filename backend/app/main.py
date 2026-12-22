@@ -78,7 +78,12 @@ def create_app(cfg: Config | None = None) -> FastAPI:
                 cfg.auto_register_balance_cents / 100, cfg.currency_code,
             )
         reader.start(dispenser.on_card_tapped, dispenser.on_card_removed)
-        log.info("NFC mode: %s%s", cfg.nfc_mode, "" if cfg.mock else f" ({cfg.nfc_driver})")
+        log.info("NFC mode: %s%s", cfg.nfc_mode, f" ({cfg.nfc_driver})" if cfg.nfc_mode == "real" else "")
+        if cfg.button:
+            log.warning(
+                "nfc.mode is 'button': no card is needed and every session starts with %.2f %s. "
+                "Testing only.", cfg.button_balance_cents / 100, cfg.currency_code,
+            )
         yield
         reader.stop()
         dispenser.shutdown()
@@ -139,6 +144,14 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         finally:
             hub.unsubscribe(queue)
             send_task.cancel()
+
+    # -- button mode: a button instead of a card (only exists in that mode) ---
+
+    if cfg.button:
+
+        @app.post("/api/session/start")
+        async def start_without_card():
+            return dispenser.start_without_card()
 
     # -- mock reader (only exists in mock mode) -----------------------------
 

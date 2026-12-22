@@ -5,6 +5,9 @@
                                +------- "add another" ----------+
     idle --tap unknown card--> unknown_card --> idle
 
+In button mode (nfc.mode = "button") there is no reader: start_without_card()
+takes the place of the tap, and everything after "ready" is the same.
+
 Everything here runs on the asyncio event-loop thread and no state change
 awaits anything, so there are no races between a tap, a timeout and a pour
 request. After each change the full state is published to every WebSocket
@@ -20,7 +23,7 @@ import uuid
 from typing import Any, Callable
 
 from .config import Config
-from .db import CardExists, Database, InsufficientBalance
+from .db import BUTTON_USER_UID, CardExists, Database, InsufficientBalance
 
 log = logging.getLogger(__name__)
 
@@ -124,6 +127,26 @@ class Dispenser:
             self._publish(None)
 
     # -- requests from the front end ----------------------------------------
+
+    def start_without_card(self) -> dict:
+        """Button mode: the Continuar button takes the place of a card tap.
+
+        The session belongs to one shared test user, whose balance is topped
+        back up to button.balance_cents every time.
+        """
+        if self.state == POURING:
+            raise FlowError("busy", "A pour is in progress.", 409)
+        if self.db.get_user_by_card(BUTTON_USER_UID) is None:
+            self.db.register_card(BUTTON_USER_UID, self.cfg.button_user_name, 0)
+        user = self.db.ensure_balance(BUTTON_USER_UID, self.cfg.button_balance_cents)
+
+        self._clear_session()
+        self.state = READY
+        self.session_id = uuid.uuid4().hex
+        self.user_id = user["id"]
+        self._arm_session_timeout()
+        self._publish("session_started")
+        return self.snapshot()
 
     def request_pour(self, session_id: str, beer_id: str, size_id: str) -> dict:
         """Check the balance, deduct, record the transaction and start the pour."""
@@ -244,6 +267,8 @@ class Dispenser:
             ],
             "pour": dict(self.pour) if self.pour else None,
             "can_continue": self.state == DONE and self._can_continue(),
+            # Button mode only: the balance a press of Continuar starts with.
+            "start_balance_cents": self.cfg.button_balance_cents if self.cfg.button else None,
             "timeout": timeout,
             "currency": {"symbol": self.cfg.currency_symbol, "code": self.cfg.currency_code},
         }
@@ -274,6 +299,8 @@ class Dispenser:
         return user
 
     def _can_continue(self) -> bool:
+        if self.cfg.button:  # no card that could have been taken away
+            return True
         return self.present_uid == self.card_uid or not self.cfg.end_on_card_removal
 
     def _require_session(self, session_id: str) -> None:

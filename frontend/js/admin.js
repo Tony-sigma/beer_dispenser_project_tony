@@ -35,7 +35,7 @@
     if (!response.ok) return;
     const data = await response.json();
     currency = data.currency.symbol;
-    $("mode").textContent = `· ${data.mode} reader`;
+    $("mode").textContent = data.mode === "button" ? "· button mode, no card reader" : `· ${data.mode} reader`;
     $("mock-panel").hidden = data.mode !== "mock";
     $("last-seen").textContent = data.last_seen_uid || "none";
     $("use-last").hidden = !data.last_seen_uid;

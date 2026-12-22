@@ -4,10 +4,11 @@
 //   Backend.onState((state, event) => { ... })   every state push; `event` is
 //                                                {name, ...} or null
 //   Backend.onConnection(online => { ... })      WebSocket up / down
+//   Backend.start()                              button mode: start without a card
 //   Backend.pour(beerId, sizeId)                 pay and pour
 //   Backend.continueSession()                    "add another" on the end screen
 //   Backend.cancel()                             end the session
-//       -> all three resolve to {ok, status, data}
+//       -> all four resolve to {ok, status, data}
 //   Backend.activity()                           restart the inactivity timeout
 //
 // State shape (see backend/app/dispenser.py, snapshot()):
@@ -19,13 +20,15 @@
 //          poured_ml} | null
 //   can_continue: true on the end screen while "add another" is allowed
 //   timeout: {remaining_s, total_s} | null
-//   card_present, card_uid, session_id, mode, currency: {symbol, code}
+//   card_present, card_uid, session_id, currency: {symbol, code}
+//   mode: "mock" | "real" | "button"; in button mode start_balance_cents is
+//         the balance a session starts with
 //
 // card_tapped carries auto_registered: true when the card was new and the
 // testing setting cards.auto_register created a user for it.
 // Event names: card_tapped, unknown_card, card_removed, card_ignored,
 //   insufficient_balance, pour_started, pour_complete, session_continued,
-//   session_timeout, session_cancelled, session_ended.
+//   session_started, session_timeout, session_cancelled, session_ended.
 
 const Backend = (() => {
   const stateListeners = new Set();
@@ -69,6 +72,7 @@ const Backend = (() => {
     get state() { return state; },
     onState(fn) { stateListeners.add(fn); if (state) fn(state, null); },
     onConnection(fn) { connectionListeners.add(fn); },
+    start() { return post("/api/session/start"); },
     pour(beerId, sizeId) {
       return post("/api/pour", { session_id: state && state.session_id, beer_id: beerId, size_id: sizeId });
     },

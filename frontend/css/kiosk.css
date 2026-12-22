@@ -93,7 +93,7 @@ h1, h2, p { margin: 0; }
 
 /* ---- 2. Insert card / unknown card -------------------------------------- */
 
-#screen-insert, #screen-unknown {
+#screen-insert, #screen-unknown, #screen-start {
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -106,7 +106,9 @@ h1, h2, p { margin: 0; }
   letter-spacing: 0.02em;
   margin: 18px 0 10px;
 }
-#screen-insert p, #screen-unknown p { font-size: 22px; color: var(--muted); }
+#screen-insert p, #screen-unknown p, #screen-start p { font-size: 22px; color: var(--muted); }
+.start-balance { font: 110px/1 var(--display); letter-spacing: 0.01em; color: var(--red); margin: 4px 0 12px; }
+#screen-start .btn-wide { margin-top: 26px; }
 .corner-back { position: absolute; top: 16px; left: 16px; }
 .card-art { width: 220px; height: 150px; color: var(--red); }
 .card-waves path { animation: wave 1.6s ease-in-out infinite; opacity: 0.15; }
