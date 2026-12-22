@@ -63,6 +63,24 @@ Run the tests:
 cd backend && ../.venv/bin/python -m pytest
 ```
 
+## Preview without a server
+
+`demo/` builds a copy of the kiosk screens that runs in a browser with nothing
+else: the real front end, with a script (`demo/fake-backend.js`) standing in
+for the Python back end. It is for looking at the screens only. The kiosk on
+the Pi never uses it, and it must be kept in step with
+`backend/app/dispenser.py` by hand if the flow changes.
+
+```bash
+python3 demo/build.py
+```
+
+```bash
+python3 -m http.server 8090 --directory demo/dist
+```
+
+Then open <http://localhost:8090>.
+
 ## Project layout
 
 ```
@@ -87,6 +105,7 @@ frontend/
   fonts/                 Anton, the headline font (SIL Open Font License)
   admin.html, js/admin.js   test bench (English, for testing only)
 deploy/                  scripts to install on the Pi
+demo/                    browser-only preview of the screens (see above)
 data/dispenser.db        the database (created on first start, not in git)
 ```
 

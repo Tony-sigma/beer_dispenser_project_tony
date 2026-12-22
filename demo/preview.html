@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beer dispenser screen test</title>
+  <meta name="claude:search" content="An interactive preview of a self-service beer dispenser touchscreen. Tap a simulated NFC card, see the balance, pick one of three beers and a glass size, pour, and add another. The 800 by 480 kiosk screen is in Spanish and sits in a dark bezel next to card reader controls and test balances. Also called a kiosk emulator or screen mock-up.">
+  <style>
+    /* Layout idea: the kiosk screen in a device bezel on the left, the things
+       you would do with your hands (cards) on the right; stacked on a phone. */
+    @font-face {
+      font-family: "Anton";
+      src: url("fonts/anton-latin.woff2") format("woff2");
+      font-display: swap;
+    }
+    :root {
+      --bench: #ECE7DF;
+      --panel: #FFFFFF;
+      --ink: #1B1714;
+      --muted: #665D54;
+      --line: #D9CFC0;
+      --accent: #A80314;
+      --bezel: #14110F;
+      --display: "Anton", "Impact", "Arial Narrow", sans-serif;
+      --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bench: #1D1A17;
+        --panel: #2A2622;
+        --ink: #F3EEE7;
+        --muted: #B0A598;
+        --line: #433C35;
+        --accent: #F0636B;
+        --bezel: #050404;
+      }
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bench: #1D1A17;
+      --panel: #2A2622;
+      --ink: #F3EEE7;
+      --muted: #B0A598;
+      --line: #433C35;
+      --accent: #F0636B;
+      --bezel: #050404;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      background: var(--bench);
+      color: var(--ink);
+      font: 16px/1.45 var(--body);
+      padding: 24px 16px 40px;
+    }
+    .page { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+
+    header h1 {
+      margin: 0;
+      font: 34px/1.1 var(--display);
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      text-wrap: balance;
+    }
+    header p { margin: 6px 0 0; color: var(--muted); max-width: 65ch; }
+
+    .bench { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+
+    /* The screen: scaled to fit, always 800:480. */
+    .device { flex: 1 1 520px; max-width: 840px; min-width: 0; }
+    .bezel { background: var(--bezel); border-radius: 18px; padding: 14px; }
+    .slot { position: relative; width: 100%; aspect-ratio: 800 / 480; overflow: hidden; border-radius: 6px; background: #FAF6EF; }
+    .slot iframe { position: absolute; top: 0; left: 0; width: 800px; height: 480px; border: 0; transform-origin: 0 0; }
+    .device figcaption { margin-top: 8px; font-size: 14px; color: var(--muted); }
+    figure { margin: 0; }
+
+    .controls { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+    .panel h2 { margin: 0 0 4px; font: 20px/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
+    .panel p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+
+    .reader {
+      display: flex; align-items: center; gap: 8px;
+      margin-bottom: 12px; padding: 8px 12px;
+      border: 1px solid var(--line); border-radius: 999px;
+      font-size: 14px; font-weight: 600;
+    }
+    .reader .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
+    .reader.on .dot { background: #2E9E5B; }
+
+    .buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+    button {
+      font: 600 15px/1.2 var(--body);
+      color: var(--ink);
+      background: transparent;
+      border: 1.5px solid var(--ink);
+      border-radius: 10px;
+      min-height: 48px;
+      padding: 8px 12px;
+      cursor: pointer;
+      text-align: left;
+    }
+    button small { display: block; font-weight: 400; color: var(--muted); }
+    button:hover { background: var(--bench); }
+    button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    button.quiet { border-color: var(--line); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 15px; margin-bottom: 12px; }
+    td { padding: 6px 0; border-bottom: 1px solid var(--line); }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+    ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+    .note { font-size: 14px; color: var(--muted); max-width: 65ch; margin: 0; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>Beer dispenser screen test</h1>
+      <p>The kiosk screen as it will appear on the 5-inch display. Touch or click it, and use the card buttons to stand in for the NFC reader.</p>
+    </header>
+
+    <div class="bench">
+      <figure class="device">
+        <div class="bezel">
+          <div class="slot" id="slot">
+            <iframe id="kiosk" src="kiosk.html" title="Kiosk screen, 800 by 480 pixels"></iframe>
+          </div>
+        </div>
+        <figcaption>800 × 480 screen, scaled to fit this window.</figcaption>
+      </figure>
+
+      <div class="controls">
+        <section class="panel">
+          <h2>Card reader</h2>
+          <div class="reader" id="reader"><span class="dot"></span><span id="reader-text">No card on the reader</span></div>
+          <div class="buttons">
+            <button id="tap-alice">Tap Alice's card<small>plenty of balance</small></button>
+            <button id="tap-bob">Tap Bob's card<small>low balance</small></button>
+            <button id="tap-unknown">Tap an unknown card<small>not registered</small></button>
+            <button id="remove">Remove the card<small>ends the session</small></button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Balances</h2>
+          <table><tbody id="balances"></tbody></table>
+          <button class="quiet" id="reset">Reset balances</button>
+        </section>
+
+        <section class="panel">
+          <h2>Things to try</h2>
+          <ol>
+            <li>Press Siguiente, tap Alice's card, pick a beer and a glass, press Servir.</li>
+            <li>On the end screen press ¿Añadir otra?, or wait 10 seconds.</li>
+            <li>Tap Bob's card and open a beer: glasses he cannot pay for are greyed out.</li>
+            <li>Tap a card and leave the screen alone for 30 seconds.</li>
+          </ol>
+        </section>
+      </div>
+    </div>
+
+    <p class="note">This preview runs entirely in your browser. A small script stands in for the Python back end on the Raspberry Pi, so balances start again when the page reloads.</p>
+  </div>
+
+  <script>
+    const frame = document.getElementById("kiosk");
+    const slot = document.getElementById("slot");
+    const CARDS = { alice: "04A1B2C3", bob: "04D4E5F6", unknown: "DEADBEEF" };
+
+    // Keep the 800x480 screen pixel-exact inside, scaled to the space outside.
+    function fit() { frame.style.transform = `scale(${slot.clientWidth / 800})`; }
+    new ResizeObserver(fit).observe(slot);
+    fit();
+
+    const send = (message) => frame.contentWindow.postMessage(message, "*");
+    frame.addEventListener("load", () => send({ type: "demo-hello" }));
+    document.getElementById("tap-alice").addEventListener("click", () => send({ type: "demo-tap", uid: CARDS.alice }));
+    document.getElementById("tap-bob").addEventListener("click", () => send({ type: "demo-tap", uid: CARDS.bob }));
+    document.getElementById("tap-unknown").addEventListener("click", () => send({ type: "demo-tap", uid: CARDS.unknown }));
+    document.getElementById("remove").addEventListener("click", () => send({ type: "demo-remove" }));
+    document.getElementById("reset").addEventListener("click", () => send({ type: "demo-reset" }));
+
+    function money(cents, symbol) {
+      return `${(cents / 100).toFixed(2).replace(".", ",")}\u00A0${symbol}`;
+    }
+
+    window.addEventListener("message", (e) => {
+      if (e.source !== frame.contentWindow || !e.data || e.data.type !== "demo-status") return;
+      const status = e.data;
+      const owner = status.users.find((user) => user.uid === status.present_uid);
+      document.getElementById("reader").classList.toggle("on", status.present_uid !== null);
+      document.getElementById("reader-text").textContent = status.present_uid === null
+        ? "No card on the reader"
+        : `On the reader: ${owner ? owner.name + "'s card" : "unknown card"}`;
+      document.getElementById("balances").replaceChildren(...status.users.map((user) => {
+        const row = document.createElement("tr");
+        const name = document.createElement("td");
+        const balance = document.createElement("td");
+        name.textContent = user.name;
+        balance.textContent = money(user.balance_cents, status.currency.symbol);
+        balance.className = "num";
+        row.append(name, balance);
+        return row;
+      }));
+    });
+  </script>
+</body>
+</html>

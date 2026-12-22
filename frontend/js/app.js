@@ -240,6 +240,8 @@
       ui.idleView = previous === "unknown_card" ? "insert" : "home";
     }
     if (event) {
+      // A message about the last session must not hang over the next one.
+      if (event.name === "card_tapped") $("toast").hidden = true;
       const message = TEXT.toast[event.name];
       const expected = event.name === "card_removed" && previous !== "ready";
       if (message && !expected) toast(message);

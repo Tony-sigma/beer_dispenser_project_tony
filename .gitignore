@@ -5,3 +5,4 @@ __pycache__/
 data/
 config.local.toml
 .DS_Store
+demo/dist/
