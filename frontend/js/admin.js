@@ -30,6 +30,35 @@
     return result;
   }
 
+  // Banner at the top: which reader is running, and loudly if it is not working.
+  function showReader(reader) {
+    const banner = $("reader-banner");
+    if (!reader) { banner.hidden = true; return; }
+    banner.hidden = false;
+    banner.className = reader.level;
+    const titles = {
+      ok: "Card reader working",
+      info: "Card reader",
+      warning: "Card reader: check this",
+      error: "CARD READER NOT WORKING",
+    };
+    $("reader-title").textContent = titles[reader.level] || "Card reader";
+    const parts = [reader.summary];
+    if (reader.error) parts.push(`Error: ${reader.error}`);
+    if (reader.hint) parts.push(reader.hint);
+    if (reader.level === "error") parts.push("The app keeps retrying every few seconds.");
+    if (reader.last_uid) {
+      parts.push(`Last card read: ${reader.last_uid} at ${new Date(reader.last_seen).toLocaleTimeString()}.`);
+    } else if (reader.kind !== "mock" && reader.kind !== "none" && reader.state === "ready") {
+      parts.push("No card read yet since the app started.");
+    }
+    $("reader-detail").replaceChildren(...parts.map((text) => {
+      const line = document.createElement("div");
+      line.textContent = text;
+      return line;
+    }));
+  }
+
   async function refresh() {
     const response = await fetch("/api/admin/overview");
     if (!response.ok) return;
@@ -37,6 +66,7 @@
     currency = data.currency.symbol;
     $("mode").textContent = data.mode === "button" ? "· button mode, no card reader" : `· ${data.mode} reader`;
     $("mock-panel").hidden = data.mode !== "mock";
+    showReader(data.reader);
     $("last-seen").textContent = data.last_seen_uid || "none";
     $("use-last").hidden = !data.last_seen_uid;
 
@@ -114,4 +144,6 @@
   // mostly pour progress ticks and are skipped.
   Backend.onState((state, event) => { if (event) refresh(); });
   refresh();
+  // The reader can fail or recover without any card event, so also poll.
+  setInterval(refresh, 5000);
 })();

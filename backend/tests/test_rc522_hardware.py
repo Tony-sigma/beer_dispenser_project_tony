@@ -111,3 +111,47 @@ def test_real_mode_auto_registers_a_new_card(bench, tmp_path):
         chip.card = FakeCard(bytes.fromhex("04112233445566"))
         state = wait_for(client, "ready")
         assert state["user"] == {"name": "Test user 5566", "balance_cents": 50000}
+
+
+def test_reader_status_names_the_chip_and_gpio_backend(bench, tmp_path):
+    chip, _ = bench
+    cfg = make_config(tmp_path, nfc_mode="real", nfc_driver="rc522", nfc_poll_interval_s=0.01)
+    with TestClient(create_app(cfg)) as client:
+        chip.card = FakeCard(bytes.fromhex("53655007"))
+        wait_for(client, "unknown_card")
+        reader = client.get("/api/admin/overview").json()["reader"]
+        assert (reader["kind"], reader["state"], reader["level"]) == ("RC522", "ready", "ok")
+        assert "SPI 0.0" in reader["summary"] and "GPIO25" in reader["summary"]
+        assert "0x92" in reader["summary"] and "MockFactory" in reader["summary"]
+        assert reader["last_uid"] == "53655007"
+
+
+def test_chip_version_0x82_is_driven_exactly_like_the_known_versions(bench, tmp_path):
+    # The reader on the Pi reports 0x82. The version is only a label: init and
+    # reads must be the same code path, in the wiring check and in the app.
+    chip, _ = bench
+    chip.version = 0x82
+    chip.card = FakeCard(bytes.fromhex("53655007"))
+
+    hardware = open_rc522()
+    assert hardware.version == 0x82 and "clone" in hardware.version_name
+    assert hardware.chip.read_uid() == "53655007"
+    hardware.close()
+
+    cfg = make_config(tmp_path, nfc_mode="real", nfc_driver="rc522", nfc_poll_interval_s=0.01)
+    with TestClient(create_app(cfg)) as client:
+        state = wait_for(client, "unknown_card")
+        assert state["card_uid"] == "53655007"
+        assert "0x82" in client.get("/api/admin/overview").json()["reader"]["summary"]
+
+
+def test_error_explanations_point_at_the_fix(tmp_path):
+    from app.nfc.mfrc522 import Mfrc522Error
+    from app.nfc.rc522 import explain_error
+
+    assert "apt install" in explain_error(ModuleNotFoundError("No module named 'spidev'", name="spidev"))
+    assert "do_spi 0" in explain_error(FileNotFoundError(2, "No such file", "/dev/spidev0.0"), {"spi_bus": 9})
+    assert "'spi' and 'gpio' groups" in explain_error(PermissionError(13, "Permission denied"))
+    assert "Another program" in explain_error(RuntimeError("GPIO busy"))
+    assert "wiring" in explain_error(Mfrc522Error("no answer from the RC522"))
+    assert "working" in explain_error(FileNotFoundError(2, "No such file", ".lgd-nfy0"))

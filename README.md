@@ -110,7 +110,7 @@ frontend/
   img/logo.png           the logo
   fonts/                 Anton, the headline font (SIL Open Font License)
   admin.html, js/admin.js   test bench (English, for testing only)
-deploy/                  scripts to install on the Pi
+deploy/                  scripts to install on the Pi, and pi-diagnose.sh
 demo/                    browser-only preview of the screens (see above)
 data/dispenser.db        the database (created on first start, not in git)
 ```
@@ -300,19 +300,28 @@ Card removed
 If something is wrong it says what to check (SPI not enabled, missing
 packages, no answer from the chip). If the app is already running in real
 mode, stop it first with `sudo systemctl stop beer-dispenser`: only one
-program can hold the reader.
+program can hold the reader. Clone boards report other version numbers (for
+example `0x82`); the version is only a label and every chip is driven the
+same way.
 
 ### 3. Switch the app to the real reader
 
-On the Pi, create `config.local.toml` in the project folder:
+`config.toml` is shared with your Mac and says `mode = "mock"`, and
+`deploy.sh` copies it to the Pi as it is. **So on its own, the Pi simulates
+cards and never reads the RC522**, even when the wiring check works. The Pi's
+own choice lives in `config.local.toml`, which `deploy.sh` never overwrites.
+
+Running `deploy/deploy.sh` from your Mac takes care of it: the first time it
+finds no `config.local.toml` on the Pi, it creates one with
 
 ```toml
 [nfc]
 mode = "real"
 ```
 
-Then run `deploy/deploy.sh` again from your Mac (it installs the system
-packages for the reader and restarts the app), or restart it on the Pi:
+and it always ends by printing the mode in effect and the reader's status as
+the running app reports it. To change the mode by hand, edit that file on the
+Pi and restart:
 
 ```bash
 sudo systemctl restart beer-dispenser
@@ -320,6 +329,37 @@ sudo systemctl restart beer-dispenser
 
 Your Mac keeps running in mock mode, because `config.local.toml` exists only
 on the Pi.
+
+### If the reader works in the check but not in the app
+
+One command on the Pi collects everything (it changes nothing):
+
+```bash
+bash ~/beer-dispenser/deploy/pi-diagnose.sh
+```
+
+It shows the configured mode, the service's user and groups, the SPI and GPIO
+devices, whether the app's Python can load the reader libraries, the reader
+status from the running app, and the last log lines. Three other places say
+the same thing:
+
+- **The log.** At start-up the app logs `CARD READER MODE: ...`, then either
+  `CARD READER READY: ...` or `CARD READER NOT WORKING (...)` with the reason
+  and what to do. A lasting error is logged again every minute.
+
+```bash
+sudo journalctl -u beer-dispenser -n 50 --no-pager
+```
+
+- **The admin page.** A banner at the top of `/admin` shows which reader is
+  running. It turns red if the real reader could not be opened, and amber if
+  the app is in mock mode on a Raspberry Pi.
+- **The end of `deploy.sh`'s output.**
+
+The usual causes, in order: the app is still in mock mode (above); SPI is not
+enabled; the wiring check is still running and holds the reader; the service
+user is not in the `spi` and `gpio` groups (the service file now requests
+both groups itself).
 
 ### 4. Register your cards
 

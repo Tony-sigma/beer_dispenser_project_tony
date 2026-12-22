@@ -57,6 +57,7 @@ KNOWN_VERSIONS = {
     0x92: "MFRC522 v2.0",
     0x88: "FM17522 (clone)",
     0x12: "clone",
+    0x82: "RC522-compatible clone",
     0xB2: "FM17522E (clone)",
 }
 

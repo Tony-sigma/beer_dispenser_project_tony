@@ -350,6 +350,53 @@ def test_start_button_does_not_exist_outside_button_mode(client):
     assert state(client)["start_balance_cents"] is None
 
 
+# -- the admin page is told which reader is running, and when it is broken ------
+
+
+def test_overview_reports_the_mock_reader(client):
+    reader = client.get("/api/admin/overview").json()["reader"]
+    assert (reader["kind"], reader["level"]) == ("mock", "info")
+    assert "No hardware reader is read" in reader["summary"]
+
+
+def test_mock_mode_on_a_raspberry_pi_is_flagged_as_a_warning(tmp_path, monkeypatch, caplog):
+    import app.main
+
+    monkeypatch.setattr(app.main, "on_raspberry_pi", lambda: True)
+    with caplog.at_level("INFO"), TestClient(create_app(make_config(tmp_path))) as client:
+        reader = client.get("/api/admin/overview").json()["reader"]
+    assert reader["level"] == "warning"
+    assert "NOT being read" in reader["hint"] and 'mode = "real"' in reader["hint"]
+    assert "config.local.toml" in reader["hint"]
+    warning = next(r for r in caplog.records if "CARD READER MODE: mock" in r.getMessage())
+    assert warning.levelname == "WARNING"
+
+
+def test_real_reader_that_cannot_open_is_reported_not_hidden(tmp_path, monkeypatch, caplog):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "spidev", None)  # as if python3-spidev were missing
+    cfg = make_config(tmp_path, nfc_mode="real", nfc_driver="rc522")
+    with caplog.at_level("INFO"), TestClient(create_app(cfg)) as client:
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            reader = client.get("/api/admin/overview").json()["reader"]
+            if reader["state"] == "error":
+                break
+            time.sleep(0.02)
+        assert (reader["state"], reader["level"]) == ("error", "error")
+        assert "spidev" in reader["error"] and "apt install" in reader["hint"]
+        assert state(client)["state"] == "idle"  # the kiosk itself stays up
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("CARD READER MODE: real (rc522)" in m for m in messages)
+    assert any("CARD READER NOT WORKING (RC522)" in m for m in messages)
+
+
+def test_button_mode_reports_that_no_reader_is_used(button_client):
+    reader = button_client.get("/api/admin/overview").json()["reader"]
+    assert (reader["kind"], reader["level"]) == ("none", "info")
+
+
 def test_shipped_config_uses_pesos():
     from app.config import PROJECT_ROOT, load_config
 

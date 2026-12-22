@@ -1,4 +1,4 @@
-# Template. pi-setup.sh fills in @USER@ and @APP_DIR@ and installs it to
+# Template. pi-setup.sh fills in the @...@ placeholders and installs it to
 # /etc/systemd/system/beer-dispenser.service
 [Unit]
 Description=Beer dispenser back end
@@ -6,13 +6,17 @@ After=network.target
 
 [Service]
 User=@USER@
+# The card reader needs /dev/spidev0.0 (group spi) and /dev/gpiochip0 (group
+# gpio). The next line makes sure the service has both groups even if the
+# user was never added to them. Nothing here sandboxes or hides devices.
+@SUPPLEMENTARY_GROUPS@
+# Must be writable by the user: the lgpio GPIO library keeps a small helper
+# file (.lgd-nfy0) in the working directory.
 WorkingDirectory=@APP_DIR@/backend
 ExecStart=@APP_DIR@/.venv/bin/python -m app
 Restart=always
 RestartSec=2
 Environment=PYTHONUNBUFFERED=1
-# The lgpio GPIO library keeps a small helper file in its working directory.
-Environment=LG_WD=/tmp
 
 [Install]
 WantedBy=multi-user.target

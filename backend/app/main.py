@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
@@ -54,6 +55,13 @@ class NoCacheStaticFiles(StaticFiles):
         return response
 
 
+def on_raspberry_pi() -> bool:
+    try:
+        return "Raspberry Pi" in Path("/proc/device-tree/model").read_text(errors="ignore")
+    except OSError:
+        return False
+
+
 def _uid(raw: str) -> str:
     try:
         return normalize_uid(raw)
@@ -67,6 +75,19 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     hub = Hub()
     dispenser = Dispenser(cfg, db, hub)
     reader = create_reader(cfg)
+    on_pi = on_raspberry_pi()
+
+    def reader_status() -> dict:
+        status = reader.status()
+        if cfg.mock and on_pi:
+            # The usual reason "the reader does nothing" on the Pi.
+            status["level"] = "warning"
+            status["hint"] = (
+                "This is a Raspberry Pi, but the app is in mock mode, so the RC522 is NOT being "
+                f'read. To use it, put  [nfc]  mode = "real"  in {cfg.local_config_path} and run: '
+                "sudo systemctl restart beer-dispenser"
+            )
+        return status
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -77,8 +98,24 @@ def create_app(cfg: Config | None = None) -> FastAPI:
                 "cards.auto_register is ON: any unknown card gets a balance of %.2f %s. Testing only.",
                 cfg.auto_register_balance_cents / 100, cfg.currency_code,
             )
+        log.info(
+            "Settings read from: %s%s",
+            " + ".join(cfg.config_files) or "built-in defaults",
+            "" if len(cfg.config_files) > 1 else "  (no config.local.toml)",
+        )
         reader.start(dispenser.on_card_tapped, dispenser.on_card_removed)
-        log.info("NFC mode: %s%s", cfg.nfc_mode, f" ({cfg.nfc_driver})" if cfg.nfc_mode == "real" else "")
+        if cfg.nfc_mode == "real":
+            log.info(
+                "CARD READER MODE: real (%s). Opening the reader; the result is logged next.",
+                cfg.nfc_driver,
+            )
+        else:
+            status = reader_status()
+            log.log(
+                logging.WARNING if status["level"] == "warning" else logging.INFO,
+                "CARD READER MODE: %s. %s%s",
+                cfg.nfc_mode, status["summary"], f" {status['hint']}" if status["hint"] else "",
+            )
         if cfg.button:
             log.warning(
                 "nfc.mode is 'button': no card is needed and every session starts with %.2f %s. "
@@ -175,6 +212,8 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         async def admin_overview():
             return {
                 "mode": cfg.nfc_mode,
+                "reader": reader_status(),
+                "config_files": cfg.config_files,
                 "currency": {"symbol": cfg.currency_symbol, "code": cfg.currency_code},
                 "last_seen_uid": dispenser.last_seen_uid,
                 "users": db.list_users(),

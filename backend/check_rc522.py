@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app.config import load_config  # noqa: E402
 from app.nfc.mfrc522 import Mfrc522Error  # noqa: E402
-from app.nfc.rc522 import DEFAULTS, open_rc522  # noqa: E402
+from app.nfc.rc522 import DEFAULTS, explain_error, open_rc522  # noqa: E402
 
 WIRING = """\
 Expected wiring (RC522 pin -> Pi):
@@ -57,31 +57,11 @@ def main() -> int:
 
     try:
         hardware = open_rc522(cfg)
-    except ModuleNotFoundError as e:
-        return fail(
-            f"Python module '{e.name}' is not installed.",
-            "Install the system packages:\n"
-            "  sudo apt install python3-spidev python3-gpiozero python3-lgpio",
-        )
-    except FileNotFoundError:
-        return fail(
-            f"/dev/spidev{cfg['spi_bus']}.{cfg['spi_device']} does not exist: SPI is not enabled.",
-            "Enable it and reboot:\n  sudo raspi-config nonint do_spi 0 && sudo reboot",
-        )
-    except PermissionError:
-        return fail(
-            "no permission to use SPI or GPIO.",
-            "Your user must be in the 'spi' and 'gpio' groups:\n"
-            "  sudo usermod -aG spi,gpio $USER      (then log out and in again)",
-        )
-    except Mfrc522Error as e:
-        return fail(str(e), WIRING)
     except Exception as e:
-        return fail(
-            f"{type(e).__name__}: {e}",
-            "If it says the GPIO or device is busy, another program holds the reader:\n"
-            "  sudo systemctl stop beer-dispenser",
-        )
+        hint = explain_error(e, cfg)
+        if isinstance(e, Mfrc522Error):
+            hint += "\n" + WIRING
+        return fail(f"{type(e).__name__}: {e}", hint)
 
     print(f"GPIO library: gpiozero using {hardware.gpio_backend}")
     print(f"Chip answered: version 0x{hardware.version:02X} ({hardware.version_name})")

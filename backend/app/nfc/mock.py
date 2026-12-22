@@ -17,6 +17,16 @@ class MockReader(NFCReader):
     def stop(self) -> None:
         pass
 
+    def status(self) -> dict:
+        return {
+            "kind": "mock",
+            "level": "info",
+            "state": "ready",
+            "summary": "Mock mode: cards are simulated from this page. No hardware reader is read.",
+            "error": None,
+            "hint": None,
+        }
+
     def tap(self, uid: str) -> None:
         """Put a card on the reader (replacing any card already there)."""
         if self._present is not None:

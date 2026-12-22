@@ -73,6 +73,10 @@ class Config:
     admin_enabled: bool = True
     seed_demo_cards: bool = True
 
+    # Where the settings came from, for the start-up log and the admin page.
+    config_files: list[str] = field(default_factory=list)
+    local_config_path: str = str(PROJECT_ROOT / "config.local.toml")
+
     @property
     def mock(self) -> bool:
         return self.nfc_mode == "mock"
@@ -138,9 +142,11 @@ def _read(path: Path) -> dict:
 def load_config(path: Path | None = None) -> Config:
     path = path or PROJECT_ROOT / "config.toml"
     raw = _read(path)
+    config_files = [str(path)]
     local = path.with_name("config.local.toml")
     if local.exists():
         raw = _merge(raw, _read(local))
+        config_files.append(str(local))
 
     server = raw.get("server", {})
     nfc = raw.get("nfc", {})
@@ -205,6 +211,8 @@ def load_config(path: Path | None = None) -> Config:
         db_path=db_path,
         admin_enabled=bool(raw.get("admin", {}).get("enabled", defaults.admin_enabled)),
         seed_demo_cards=bool(raw.get("mock", {}).get("seed_demo_cards", defaults.seed_demo_cards)),
+        config_files=config_files,
+        local_config_path=str(local),
     )
     cfg.validate()
     return cfg

@@ -28,10 +28,17 @@
     #status { min-height: 1.4em; color: #a33; }
     #status.ok { color: #2a7a3b; }
     .muted { color: #777; }
+    #reader-banner { margin: 0 0 16px; padding: 12px 14px; border-radius: 8px; border: 1px solid #ccc; background: #fff; }
+    #reader-banner strong { display: block; }
+    #reader-banner .detail { margin-top: 4px; }
+    #reader-banner.ok { border-color: #7dbb8c; background: #edf7ef; }
+    #reader-banner.warning { border-color: #d9a23a; background: #fff6e0; }
+    #reader-banner.error { border-color: #c0392b; background: #fdecea; color: #7a1c12; }
   </style>
 </head>
 <body>
   <h1>Beer dispenser test bench <span class="muted" id="mode"></span></h1>
+  <div id="reader-banner" hidden><strong id="reader-title"></strong><div class="detail" id="reader-detail"></div></div>
   <div class="layout">
     <div class="kiosk">
       <iframe src="/" title="Kiosk screen, 800 by 480"></iframe>
