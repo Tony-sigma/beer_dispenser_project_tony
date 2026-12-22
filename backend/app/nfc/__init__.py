@@ -12,11 +12,7 @@ def create_reader(cfg: Config) -> NFCReader:
         return MockReader()
 
     # Imported lazily so mock mode needs none of the hardware libraries.
-    if cfg.nfc_driver == "pcsc":
-        from .pcsc import PcscReader as Driver
-    elif cfg.nfc_driver == "pn532":
-        from .pn532 import Pn532Reader as Driver
-    elif cfg.nfc_driver == "rc522":
+    if cfg.nfc_driver == "rc522":
         from .rc522 import Rc522Reader as Driver
     else:
         raise ValueError(f"unknown nfc.driver {cfg.nfc_driver!r}")

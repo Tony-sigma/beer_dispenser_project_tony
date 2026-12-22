@@ -11,6 +11,8 @@ ExecStart=@APP_DIR@/.venv/bin/python -m app
 Restart=always
 RestartSec=2
 Environment=PYTHONUNBUFFERED=1
+# The lgpio GPIO library keeps a small helper file in its working directory.
+Environment=LG_WD=/tmp
 
 [Install]
 WantedBy=multi-user.target

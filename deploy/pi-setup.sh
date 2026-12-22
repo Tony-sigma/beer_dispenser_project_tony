@@ -10,17 +10,23 @@ cd "$APP_DIR"
 echo "==> Python environment"
 if [ ! -x .venv/bin/python ]; then
   # --system-site-packages: lets real-mode NFC drivers use Raspberry Pi OS
-  # packages installed with apt (python3-pyscard, GPIO/SPI libraries).
+  # packages installed with apt (the SPI and GPIO libraries).
   python3 -m venv --system-site-packages .venv
 fi
+# A venv made some other way (e.g. by run.sh) hides the system packages.
+sed -i 's/^include-system-site-packages = false/include-system-site-packages = true/' .venv/pyvenv.cfg
 .venv/bin/python -m pip install --quiet -r backend/requirements.txt
 
-# In real mode, also install the Python package for the configured reader.
+# Real reader: SPI and GPIO libraries come from Raspberry Pi OS, not from pip.
 DRIVER="$(cd backend && ../.venv/bin/python -c \
   "from app.config import load_config; c = load_config(); print('' if c.mock else c.nfc_driver)")"
-if [ -n "$DRIVER" ] && [ -f "backend/requirements-$DRIVER.txt" ]; then
-  echo "==> NFC driver packages for '$DRIVER'"
-  .venv/bin/python -m pip install --quiet -r "backend/requirements-$DRIVER.txt"
+if [ "$DRIVER" = "rc522" ]; then
+  echo "==> RC522 reader: system packages"
+  sudo apt-get install -y --no-install-recommends python3-spidev python3-gpiozero python3-lgpio
+  if [ ! -e /dev/spidev0.0 ]; then
+    echo "WARNING: SPI is not enabled, so the reader will not work yet. Enable it and reboot:" >&2
+    echo "  sudo raspi-config nonint do_spi 0 && sudo reboot" >&2
+  fi
 fi
 
 echo "==> Back-end service (starts on boot)"

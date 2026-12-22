@@ -6,3 +6,4 @@ data/
 config.local.toml
 .DS_Store
 demo/dist/
+.lgd-nfy*

@@ -11,7 +11,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
 NFC_MODES = ("mock", "real")
-NFC_DRIVERS = ("pcsc", "pn532", "rc522")
+NFC_DRIVERS = ("rc522",)
 
 
 class ConfigError(ValueError):
@@ -43,7 +43,7 @@ class Config:
     port: int = 8000
 
     nfc_mode: str = "mock"
-    nfc_driver: str = "pcsc"
+    nfc_driver: str = "rc522"
     nfc_poll_interval_s: float = 0.2
     nfc_removal_misses: int = 3
     nfc_driver_options: dict[str, Any] = field(default_factory=dict)

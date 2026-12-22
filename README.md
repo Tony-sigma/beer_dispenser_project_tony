@@ -93,7 +93,8 @@ backend/
     db.py                SQLite: users, cards, transactions
     config.py            loads config.toml
     manage.py            command-line card admin
-    nfc/                 mock reader + real reader drivers
+    nfc/                 mock reader and the RC522 driver
+  check_rc522.py         wiring check: prints the UID of a tapped card
   tests/
 frontend/
   index.html             the kiosk screens (Spanish)
@@ -188,46 +189,97 @@ To change the logo, replace `frontend/img/logo.png`. The Spanish texts are in
 
 To change settings on one machine only, create `config.local.toml` next to it
 with just the values that differ. It is not in git and `deploy.sh` never
-overwrites it. For example, on the Pi:
+overwrites it. The Pi uses it to switch to the real card reader (see below).
+
+## Real NFC reader (RC522)
+
+The reader is an RC522 (MFRC522) board on the Pi's SPI0 bus.
+
+| RC522 pin | Pi GPIO | Pi header pin |
+| --- | --- | --- |
+| SDA | GPIO8 (CE0) | 24 |
+| SCK | GPIO11 | 23 |
+| MOSI | GPIO10 | 19 |
+| MISO | GPIO9 | 21 |
+| RST | GPIO25 | 22 |
+| 3.3V | 3V3 (never 5 V) | 1 or 17 |
+| GND | ground | 6 (or any ground) |
+| IRQ | not connected | |
+
+**Libraries.** The driver (`backend/app/nfc/mfrc522.py` and `rc522.py`) talks
+to the chip directly through `spidev` and drives the RST pin with `gpiozero`.
+Both ship with Raspberry Pi OS. On Trixie, gpiozero uses its `lgpio` back end,
+which goes through the kernel's GPIO character device. The old `RPi.GPIO`
+library and the `mfrc522` pip package (which depends on it) are not used.
+
+**The driver has passed tests against a simulated chip only. It has not yet
+read a real card.** Do step 2 below before anything else.
+
+### 1. Enable SPI on the Pi (once)
+
+```bash
+sudo raspi-config nonint do_spi 0 && sudo reboot
+```
+
+### 2. Check the wiring
+
+On the Pi, in the project folder (after a first `deploy/deploy.sh`):
+
+```bash
+python3 backend/check_rc522.py
+```
+
+It prints the chip version, then the UID of every card you hold on the reader:
+
+```
+RC522 wiring check
+SPI bus 0, device 0, RST on GPIO25, 1000 kHz
+GPIO library: gpiozero using LGPIOFactory
+Chip answered: version 0x92 (MFRC522 v2.0)
+
+Hold a card on the reader. Ctrl+C to quit.
+
+Card  UID 04A1B2C3  (4 bytes)
+Card removed
+```
+
+If something is wrong it says what to check (SPI not enabled, missing
+packages, no answer from the chip). If the app is already running in real
+mode, stop it first with `sudo systemctl stop beer-dispenser`: only one
+program can hold the reader.
+
+### 3. Switch the app to the real reader
+
+On the Pi, create `config.local.toml` in the project folder:
 
 ```toml
 [nfc]
 mode = "real"
-driver = "pcsc"
 ```
 
-## Real NFC reader
-
-Set `mode = "real"` and pick a `driver`. **None of the three drivers has been
-run against hardware yet**; expect to adjust the one you use.
-
-| `driver` | Reader | Also needed on the Pi |
-| --- | --- | --- |
-| `pcsc` | USB readers that speak PC/SC, e.g. ACR122U | `sudo apt install pcscd python3-pyscard` |
-| `pn532` | PN532 boards on SPI, I2C or UART | enable SPI/I2C in `sudo raspi-config` (Interface Options) |
-| `rc522` | RC522 / MFRC522 boards on SPI | enable SPI in `sudo raspi-config` |
-
-`deploy.sh` installs the Python package for the configured driver
-(`backend/requirements-<driver>.txt`). Driver-specific settings are in the
-`[nfc.<driver>]` sections of `config.toml`.
-
-- ACR122U: Linux may claim the reader with its own NFC kernel driver, which
-  hides it from pcscd. If no reader is found, blacklist the modules `pn533`,
-  `pn533_usb` and `nfc`, then reboot.
-- Cheap USB readers that "type" the UID like a keyboard are not PC/SC readers
-  and need a different driver.
-- If the reader cannot tell when a card leaves, or you want tap-and-go, set
-  `[session] end_on_card_removal = false`; the session then ends by timeout.
-
-To add another reader, subclass `PollingReader` in `backend/app/nfc/base.py`
-(two methods: `open()` and `read_uid()`) and register it in
-`backend/app/nfc/__init__.py`.
-
-Reader errors show up in the back-end log:
+Then run `deploy/deploy.sh` again from your Mac (it installs the system
+packages for the reader and restarts the app), or restart it on the Pi:
 
 ```bash
-journalctl -u beer-dispenser -f
+sudo systemctl restart beer-dispenser
 ```
+
+Your Mac keeps running in mock mode, because `config.local.toml` exists only
+on the Pi.
+
+### 4. Register your cards
+
+Real mode starts with no cards. Tap a card (the screen shows "Tarjeta no
+reconocida"), open `/admin`, press **Use** next to "Last card seen by the
+reader", give it a name and a balance, and register it.
+
+### Notes
+
+- Pins and SPI speed are in `[nfc.rc522]` in `config.toml`.
+- Leave the card on the reader while choosing; taking it away ends the
+  session. For tap-and-go, set `[session] end_on_card_removal = false`.
+- With two cards on the reader at once, neither is read.
+- Reader problems show up in the log: `journalctl -u beer-dispenser -f`
 
 ## Install on the Raspberry Pi
 

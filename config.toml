@@ -10,19 +10,15 @@ port = 8000
 
 [nfc]
 mode = "mock"            # "mock" = simulated reader, "real" = hardware reader
-driver = "pcsc"          # used when mode = "real": "pcsc" | "pn532" | "rc522"
+driver = "rc522"         # used when mode = "real"
 poll_interval_s = 0.2    # how often the real reader is polled
 removal_misses = 3       # empty polls in a row before the card counts as removed
 
-[nfc.pcsc]               # USB readers that speak PC/SC, e.g. ACR122U
-reader_name = ""         # part of the reader name; "" = first reader found
-
-[nfc.pn532]              # PN532 breakout boards
-interface = "spi"        # "spi" | "i2c" | "uart"
-cs_pin = "D5"            # SPI chip-select GPIO (Blinka board pin name)
-uart_port = "/dev/serial0"
-
-[nfc.rc522]              # MFRC522 / RC522 on SPI0, default wiring of the mfrc522 library
+[nfc.rc522]              # RC522 (MFRC522) board on the Pi's SPI bus
+spi_bus = 0              # SPI0: SCK = GPIO11, MOSI = GPIO10, MISO = GPIO9
+spi_device = 0           # 0 = SDA wired to CE0 (GPIO8), 1 = CE1 (GPIO7)
+rst_gpio = 25            # RST pin, BCM numbering
+spi_speed_hz = 1000000
 
 [session]
 timeout_s = 30               # no touch for this long after a tap ends the session

@@ -3,3 +3,5 @@ pytest>=8
 # Test client transport for FastAPI/Starlette (newer Starlette prefers httpx2).
 httpx>=0.27
 httpx2>=2
+# The RC522 tests drive the real gpiozero library on its mock pins.
+gpiozero>=2

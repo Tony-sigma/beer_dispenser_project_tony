@@ -20,6 +20,7 @@ rsync -az --delete \
   --exclude '__pycache__/' \
   --exclude '.pytest_cache/' \
   --exclude '.DS_Store' \
+  --exclude '.lgd-nfy*' \
   ./ "$TARGET:$REMOTE_DIR/"
 
 # -t: gives sudo a terminal in case the Pi asks for a password.

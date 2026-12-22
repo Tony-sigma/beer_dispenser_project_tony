@@ -55,6 +55,9 @@ class PollingReader(NFCReader):
     def read_uid(self) -> str | None:
         """Return the UID of the card on the reader as upper-case hex, or None."""
 
+    def close(self) -> None:
+        """Release the hardware. Called before every re-open and when stopping."""
+
     def start(self, on_tap: OnTap, on_removed: OnRemoved) -> None:
         self._loop = asyncio.get_running_loop()
         self._on_tap, self._on_removed = on_tap, on_removed
@@ -82,6 +85,7 @@ class PollingReader(NFCReader):
             uid = None
             try:
                 if not opened:
+                    self.close()  # drop anything a failed attempt left claimed
                     self.open()
                     opened = True
                     log.info("%s: reader ready", name)
@@ -115,3 +119,7 @@ class PollingReader(NFCReader):
                     misses = 0
                     self._emit(self._on_removed)
             self._stop.wait(self.poll_interval_s)
+        try:
+            self.close()
+        except Exception:
+            log.exception("%s: error while closing the reader", name)
